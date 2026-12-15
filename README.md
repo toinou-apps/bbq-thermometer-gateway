@@ -20,6 +20,9 @@ on the thermometer.
                                                         └──────────────┘
 ```
 
+How it works inside (decoding, cooks, estimate, alerts, storage, page):
+[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
 ## Read this first: limits
 
 - **Close BBQ Go while you want the Pi to listen.** A BLE device stops
@@ -201,7 +204,17 @@ the check cannot be paused, so it would alert you after every cook.
 ## Using it
 
 - Open `http://<pi>:8080` on your phone; **Share → Add to Home Screen** for an
-  app-like icon. The bar at the top always says whether anything needs you.
+  app-like icon without browser bars. The page has three sections: **Cook**
+  (live), **History** and **Settings**. The coloured bar at the top always
+  says whether anything needs you.
+- **The Cook page fits one screen** on a phone, laptop, tablet or TV: the
+  selected probe (temperature, target, to go, ready at), all four probes, and
+  the chart. Tap a probe to select it.
+- **Full screen:** the button in the top bar hides the navigation so the
+  readings use the whole screen, handy on a tablet next to the grill. On
+  iPhone, Safari can't do this for web pages; use Add to Home Screen instead.
+  Set the tablet's auto-lock to Never: browsers only let a page keep the
+  screen awake over https, and the Pi's page is plain http.
 - **A cook starts by itself** when a probe is plugged in and the thermometer
   is on.
 - **Set up each probe** on its card: give it a name (e.g. "Grill",
@@ -255,7 +268,7 @@ every option and its default.
 |---|---|
 | "No signal" on the page, scan.py sees nothing | BBQ Go is connected: close it. Thermometer off. Bluetooth blocked: `rfkill list`, `bluetoothctl show` |
 | Red banner "Bluetooth isn't working on the Pi" | The Pi's Bluetooth is blocked, off or its service is down. `sudo rfkill unblock bluetooth`, then `sudo systemctl restart bluetooth`. The banner shows the exact error and clears by itself once Bluetooth is back |
-| Page says "Waiting for your thermometer" | No thermometer has been heard yet: switch it on and close BBQ Go. With none named in the config, the first one heard is used |
+| Page says "Waiting for your thermometer" | No registered thermometer has been heard yet: switch it on and close BBQ Go. With none registered, the first one heard is added automatically |
 | Gaps in the chart | Weak signal (re-run scan.py), Wi-Fi/Bluetooth coexistence (use Ethernet), undervoltage (`vcgencmd get_throttled`) |
 | "Phone notifications failing" banner | Pi has no internet, or ntfy.sh rate limit (250 messages/day per IP on the free tier). See `journalctl -u bbq` |
 | Notification buttons do nothing | Phone can't reach `public_url`: is Tailscale on? Use the web page instead |
@@ -308,7 +321,9 @@ bbq/settings.py       alert timings editable on the page
 bbq/notify.py         ntfy push + healthchecks.io pings
 bbq/store.py          SQLite history
 bbq/web.py            HTTP API + server-sent events
-bbq/static/           web page
+bbq/static/           web page: index.html, style.css, app.js (helpers),
+                      ui.js (Cook view, full screen), chart.js, pages.js (History, Settings)
+docs/HOW-IT-WORKS.md  how it works inside
 bbq/config.py         config.toml loading
 scan/scan.py          range test / capture tool
 deploy/               install.sh + systemd unit
