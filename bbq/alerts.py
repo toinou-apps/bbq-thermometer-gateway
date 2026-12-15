@@ -24,6 +24,8 @@ from .models import Action, Notice
 P_LOW, P_DEFAULT, P_HIGH, P_MAX = 2, 3, 4, 5
 MODES = ("off", "target", "range")
 MIN_C, MAX_C = -50.0, 500.0
+DROP_C_LIMITS = (1.0, 100.0)
+DROP_MIN_LIMITS = (1.0, 120.0)
 
 
 @dataclass
@@ -33,6 +35,10 @@ class ProbeAlert:
     low: float | None = None
     high: float | None = None
     preset_id: str | None = None  # which preset these values came from (display only)
+    # drop alert overrides; None means "use the default from Settings"
+    drop_enabled: bool | None = None
+    drop_c: float | None = None
+    drop_minutes: float | None = None
     # target state
     reached: bool = False
     acked: bool = False
@@ -44,6 +50,10 @@ class ProbeAlert:
     out_since: float | None = None
     range_last: float | None = None  # when this probe was last in-hand for the range timer
     range_alerted: bool = False
+    # heads-up / drop state
+    heads_up_sent: bool = False
+    drop_since: float | None = None
+    drop_alerted: bool = False
 
     def rearm(self) -> None:
         self.reached = False
@@ -55,10 +65,14 @@ class ProbeAlert:
         self.out_since = None
         self.range_last = None
         self.range_alerted = False
+        self.heads_up_sent = False
+        self.drop_since = None
+        self.drop_alerted = False
 
     def config(self) -> dict[str, Any]:
         return {"mode": self.mode, "target": self.target, "low": self.low, "high": self.high,
-                "preset_id": self.preset_id}
+                "preset_id": self.preset_id,
+                "drop": {"enabled": self.drop_enabled, "c": self.drop_c, "minutes": self.drop_minutes}}
 
 
 def validate(mode: str, target: float | None, low: float | None, high: float | None) -> None:
@@ -74,6 +88,15 @@ def validate(mode: str, target: float | None, low: float | None, high: float | N
             raise ValueError("range mode needs a minimum, a maximum or both")
         if low is not None and high is not None and low >= high:
             raise ValueError("the minimum must be below the maximum")
+
+
+def validate_drop(enabled: Any, c: Any, minutes: Any) -> None:
+    if enabled is not None and not isinstance(enabled, bool):
+        raise ValueError("drop enabled must be true, false or null")
+    for label, value, low, high in (("drop °C", c, *DROP_C_LIMITS), ("drop minutes", minutes, *DROP_MIN_LIMITS)):
+        if value is not None and not (isinstance(value, (int, float)) and not isinstance(value, bool)
+                                      and math.isfinite(value) and low <= value <= high):
+            raise ValueError(f"{label} must be between {low:g} and {high:g}")
 
 
 class AlertEngine:
@@ -116,6 +139,11 @@ class AlertEngine:
                                item.get("low"), item.get("high"), preset_id=item.get("preset_id"))
             except ValueError:
                 self.configure(number, "off", None, None, None)
+            drop = item.get("drop") or {}
+            try:
+                self.set_drop(number, drop.get("enabled"), drop.get("c"), drop.get("minutes"))
+            except ValueError:
+                self.set_drop(number, None, None, None)
 
     def configure(self, probe: int, mode: str, target: float | None = None,
                   low: float | None = None, high: float | None = None, *, preset_id: str | None = None) -> None:
@@ -135,10 +163,32 @@ class AlertEngine:
         state.high = high if mode == "range" else None
         state.rearm()
 
+    def set_drop(self, probe: int, enabled: bool | None, c: float | None, minutes: float | None) -> None:
+        """Per-probe drop alert. None for any field means "use the default"."""
+        validate_drop(enabled, c, minutes)
+        state = self.probes[_index(probe)]
+        state.drop_enabled = enabled
+        state.drop_c = float(c) if c is not None else None
+        state.drop_minutes = float(minutes) if minutes is not None else None
+        state.drop_since = None
+        state.drop_alerted = False
+
+    def drop_rule(self, number: int) -> dict[str, Any]:
+        """The drop alert that applies to a probe, defaults filled in."""
+        state = self.probes[number - 1]
+        enabled = (state.drop_enabled if state.drop_enabled is not None else True) and state.mode != "off"
+        return {
+            "enabled": enabled,
+            "c": state.drop_c if state.drop_c is not None else self.cfg.drop_c,
+            "minutes": state.drop_minutes if state.drop_minutes is not None else self.cfg.drop_minutes,
+            "custom": any(v is not None for v in (state.drop_enabled, state.drop_c, state.drop_minutes)),
+        }
+
     def runtime(self) -> list[dict[str, Any]]:
         """Alert state worth keeping across a restart within the same cook."""
         return [{"reached": p.reached, "acked": p.acked, "repeats": p.repeats,
-                 "range_alerted": p.range_alerted, "out_side": p.out_side if p.range_alerted else None}
+                 "range_alerted": p.range_alerted, "out_side": p.out_side if p.range_alerted else None,
+                 "heads_up_sent": p.heads_up_sent, "drop_alerted": p.drop_alerted}
                 for p in self.probes]
 
     def restore_runtime(self, data: list[dict[str, Any]] | None, now: float) -> None:
@@ -153,6 +203,10 @@ class AlertEngine:
                 state.range_alerted = True
                 state.out_side = item["out_side"]
                 state.out_since = now
+            if state.mode == "target":
+                state.heads_up_sent = bool(item.get("heads_up_sent"))
+            if state.mode != "off":
+                state.drop_alerted = bool(item.get("drop_alerted"))
 
     # actions from the phone / UI -------------------------------------------
 
@@ -215,7 +269,7 @@ class AlertEngine:
         if lost_contact and not self.lost_contact_sent:
             self.lost_contact_sent = True
             notices.append(Notice(
-                key="lost_contact",
+                key="lost_contact", event="lost_contact",
                 title=f"Lost contact with {self.label or 'the thermometer'}",
                 message=(f"No probe data for {self.cook_cfg.lost_contact_minutes:g} minutes. Check the "
                          "thermometer is on and BBQ Go is closed. Finished cooking? Tap End cook."),
@@ -246,6 +300,73 @@ class AlertEngine:
             state.next_repeat_at = now + self.cfg.repeat_minutes * 60
             notices.append(self._target_notice(number, value, reminder=True))
         return notices
+
+    def on_trends(self, now: float, trends: list[dict[str, Any] | None], cook_active: bool) -> list[Notice]:
+        """Heads-up and drop alerts, from the device's per-probe trend figures.
+
+        Each item: {"value", "eta_seconds", "rate", "drop_peak"} or None when
+        the probe has no current reading. drop_peak is the highest reading in
+        the probe's drop window.
+        """
+        notices: list[Notice] = []
+        if not cook_active:
+            return notices
+        for number, (state, info) in enumerate(zip(self.probes, trends), start=1):
+            if info is None or info.get("value") is None:
+                if not state.drop_alerted:
+                    state.drop_since = None
+                continue
+            notices.extend(self._check_heads_up(number, state, info))
+            notices.extend(self._check_drop(number, state, info, now))
+        return notices
+
+    def _check_heads_up(self, number: int, state: ProbeAlert, info: dict[str, Any]) -> list[Notice]:
+        eta = info.get("eta_seconds")
+        lead = self.cfg.heads_up_minutes * 60
+        if (state.mode != "target" or state.reached or state.heads_up_sent or lead <= 0
+                or eta is None or eta > lead):
+            return []
+        state.heads_up_sent = True
+        who = self._who(number)
+        minutes = max(1, round(eta / 60))
+        return [Notice(
+            key=f"heads_up:{number}", event="heads_up",
+            title=f"{who} about {minutes} min from {state.target:g} °C",
+            message=f"{who} is at {info['value']:.1f} °C, rising {info['rate']:.1f} °C/min. "
+                    "This is an estimate: big cuts can stall on the way.",
+            priority=P_HIGH, tags=("hourglass_flowing_sand",), click=self.url + "/",
+            actions=(Action("view", "Open", self.url + "/", clear=False),),
+        )]
+
+    def _check_drop(self, number: int, state: ProbeAlert, info: dict[str, Any], now: float) -> list[Notice]:
+        rule = self.drop_rule(number)
+        value, top = info["value"], info.get("drop_peak")
+        # Resting meat cools on purpose: no drop alert once the target is reached.
+        if not rule["enabled"] or top is None or (state.mode == "target" and state.reached):
+            state.drop_since = None
+            return []
+        fallen = top - value
+        if fallen < rule["c"]:
+            if state.drop_alerted and fallen < rule["c"] / 2:
+                state.drop_alerted = False  # recovered: the next drop alerts again
+            state.drop_since = None
+            return []
+        if state.drop_alerted:
+            return []
+        if state.drop_since is None:
+            state.drop_since = now
+        if now - state.drop_since < self.cfg.drop_grace_seconds:
+            return []
+        state.drop_alerted = True
+        who = self._who(number)
+        return [Notice(
+            key=f"drop:{number}", event="drop",
+            title=f"{who} dropping: {value:.0f} °C",
+            message=f"{who} fell {fallen:.1f} °C in the last {rule['minutes']:g} min (from {top:.0f} °C). "
+                    "Check the fire, the lid and that the probe is still in place.",
+            priority=P_HIGH, tags=("chart_with_downwards_trend",), click=self.url + "/",
+            actions=(Action("view", "Open", self.url + "/", clear=False),),
+        )]
 
     # rules ----------------------------------------------------------------
 
@@ -298,7 +419,7 @@ class AlertEngine:
         limit = state.low if side == "low" else state.high
         minutes = self.cfg.pit_grace_seconds / 60
         return [Notice(
-            key=f"range:{number}",
+            key=f"range:{number}", event="range",
             title=f"{name} too {side}: {value:.0f} °C",
             message=f"{name} has been {'below' if side == 'low' else 'above'} {limit:g} °C for "
                     f"{minutes:g}+ minute{'s' if minutes != 1 else ''} (range {_range_text(state)}).",
@@ -311,7 +432,7 @@ class AlertEngine:
         name = self._who(number)
         prefix = f"Reminder {state.repeats}/{self.cfg.max_repeats}: " if reminder else ""
         return Notice(
-            key=f"target:{number}",
+            key=f"target:{number}", event="" if reminder else "target",
             title=f"{prefix}{name} reached {state.target:g} °C",
             message=f"{name} is at {value:.1f} °C (target {state.target:g} °C).",
             priority=P_MAX, tags=("meat_on_bone",), click=self.url + "/",
@@ -328,7 +449,7 @@ class AlertEngine:
 
     def snapshot(self, now: float) -> dict[str, Any]:
         probes = []
-        for state, value in zip(self.probes, self.latest):
+        for number, (state, value) in enumerate(zip(self.probes, self.latest), start=1):
             status = None
             if state.mode == "range" and value is not None:
                 status = ("low" if state.low is not None and value < state.low
@@ -341,6 +462,8 @@ class AlertEngine:
                 "repeats": state.repeats,
                 "range_status": status,
                 "range_alerted": state.range_alerted,
+                "heads_up_sent": state.heads_up_sent,
+                "drop": {**self.drop_rule(number), "alerted": state.drop_alerted},
             })
         return {"probes": probes, "lost_contact": self.lost_contact_sent}
 

@@ -231,3 +231,77 @@ async def test_csv_filename_with_accented_thermometer_name(aiohttp_client, make_
     text = value.decode()
     assert f'filename="Barbecue-d-t-cook-{cook}-' in text
     assert f"filename*=UTF-8''Barbecue-d-%C3%A9t%C3%A9-cook-{cook}-" in text
+
+
+# --- settings, drop config, history endpoints ----------------------------------------
+
+async def test_settings_endpoints(client):
+    data = await (await client.get("/api/settings")).json()
+    assert data["values"]["heads_up_minutes"] == 15.0 and data["changed"] == []
+    resp = await client.post("/api/settings", json={"heads_up_minutes": 10, "drop_c": 6}, headers=H)
+    assert resp.status == 200 and (await resp.json())["values"]["heads_up_minutes"] == 10.0
+    state = await (await client.get("/api/state")).json()
+    assert state["rules"]["heads_up_minutes"] == 10.0 and state["rules"]["drop_c"] == 6.0
+    resp = await client.post("/api/settings", json={"heads_up_minutes": 999}, headers=H)
+    assert resp.status == 400 and "heads_up_minutes" in (await resp.json())["error"]
+    assert (await client.post("/api/settings", json={"drop_c": 6}, headers={})).status == 403
+    resp = await client.post("/api/settings", json={"heads_up_minutes": None}, headers=H)
+    assert (await resp.json())["values"]["heads_up_minutes"] == 15.0
+
+
+async def test_probe_drop_settings(client):
+    base = f"/api/devices/{DEV}/probes/1"
+    resp = await client.post(base, json={"mode": "range", "low": 100, "high": 150,
+                                         "drop": {"c": 12, "minutes": 5}}, headers=H)
+    assert resp.status == 200
+    p = (await (await client.get("/api/state")).json())["devices"][0]["probes"][0]
+    assert p["drop"] == {"enabled": True, "c": 12.0, "minutes": 5.0, "custom": True, "alerted": False}
+    resp = await client.post(base, json={"drop": {"enabled": False}}, headers=H)
+    assert resp.status == 200
+    p = (await (await client.get("/api/state")).json())["devices"][0]["probes"][0]
+    assert p["drop"]["enabled"] is False and p["drop"]["c"] == 5.0  # others back to defaults
+    for bad in ({"drop": {"c": 0.2}}, {"drop": {"enabled": "yes"}}, {"drop": 5}, {"drop": {"colour": 1}},
+                {"drop": {"minutes": 1e999}}):
+        resp = await client.post(base, json=bad, headers=H)
+        assert resp.status == 400, bad
+
+
+async def test_history_name_notes_stats_delete(client):
+    gw = client.gw
+    d = dev(gw)
+    d.set_name(1, "Grill")
+    gw.on_frame(ADDR, frame(110.0, 55.0), -70)
+    cook = d.cook_id
+    resp = await client.post(f"/api/cooks/{cook}", json={"name": "  Brisket 5 kg ", "notes": "oak"}, headers=H)
+    body = await resp.json()
+    assert resp.status == 200 and body["cook"]["name"] == "Brisket 5 kg" and body["cook"]["notes"] == "oak"
+    detail = await (await client.get(f"/api/cooks/{cook}")).json()
+    assert detail["probe_names"][0] == "Grill" and detail["device_name"] == "Smoker"
+    assert detail["stats"]["probes"][0]["max"] == 110.0 and detail["events"] == []
+    listed = (await (await client.get("/api/cooks")).json())["cooks"][0]
+    assert listed["name"] == "Brisket 5 kg" and "stats" in listed and listed["device_id"] == DEV
+
+    for bad in ({"name": 5}, {"name": "x" * 61}, {"notes": "y" * 2001}, {}):
+        assert (await client.post(f"/api/cooks/{cook}", json=bad, headers=H)).status == 400, bad
+    resp = await client.post(f"/api/cooks/{cook}", json={"name": None}, headers=H)
+    assert (await resp.json())["cook"]["name"] is None
+
+    resp = await client.delete(f"/api/cooks/{cook}", headers=H)
+    assert resp.status == 409 and "end the cook" in (await resp.json())["error"]
+    d.end_cook("manual")
+    assert (await client.delete(f"/api/cooks/{cook}", headers={})).status == 403
+    assert (await client.delete(f"/api/cooks/{cook}", headers=H)).status == 200
+    assert (await client.get(f"/api/cooks/{cook}")).status == 404
+    assert (await client.delete(f"/api/cooks/{cook}", headers=H)).status == 404
+
+
+async def test_csv_uses_the_probe_names_of_that_cook(client):
+    gw = client.gw
+    d = dev(gw)
+    d.set_name(2, "Brisket")
+    gw.on_frame(ADDR, frame(110.0, 55.0), -70)
+    cook = d.cook_id
+    d.end_cook("manual")
+    d.set_name(2, "Chicken")  # renamed for a later cook
+    text = await (await client.get(f"/api/cooks/{cook}/csv")).text()
+    assert text.splitlines()[0] == "time_utc,Probe 1 (C),Brisket (C),Probe 3 (C),Probe 4 (C),rssi_dbm"

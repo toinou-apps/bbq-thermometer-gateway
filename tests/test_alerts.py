@@ -272,7 +272,8 @@ def test_switching_mode_clears_other_fields_and_state():
     assert state.target is None and not state.reached
     assert (state.low, state.high) == (100, 150)
     e.configure(2, "off")
-    assert state.config() == {"mode": "off", "target": None, "low": None, "high": None, "preset_id": None}
+    assert state.config() == {"mode": "off", "target": None, "low": None, "high": None, "preset_id": None,
+                              "drop": {"enabled": None, "c": None, "minutes": None}}
 
 
 def test_settings_roundtrip_and_reset():
@@ -346,3 +347,139 @@ def test_resaving_same_values_does_not_rearm():
     assert e.on_reading(1, reading(71.0), True) == []
     e.configure(2, "target", 72)  # a real change re-arms
     assert not e.probes[1].reached
+
+
+# --- heads-up and drop alerts ---------------------------------------------------
+
+def info(value, eta=None, rate=0.5, drop_peak=None):
+    return {"value": value, "eta_seconds": eta, "rate": rate, "drop_peak": drop_peak if drop_peak is not None else value}
+
+
+def trends(probe, item):
+    out = [None, None, None, None]
+    out[probe - 1] = item
+    return out
+
+
+def test_heads_up_once_before_target():
+    e = engine()
+    e.configure(2, "target", 70)
+    assert e.on_trends(0, trends(2, info(50.0, eta=1800)), True) == []  # 30 min away
+    [n] = e.on_trends(1, trends(2, info(62.0, eta=900)), True)  # 15 min
+    assert n.key == "heads_up:2" and n.event == "heads_up" and n.priority == 4
+    assert n.title == "Brisket about 15 min from 70 °C"
+    assert "estimate" in n.message
+    assert e.on_trends(2, trends(2, info(64.0, eta=600)), True) == []  # only once
+    assert e.snapshot(2)["probes"][1]["heads_up_sent"] is True
+
+
+def test_heads_up_rearms_with_the_target_and_can_be_disabled():
+    e = engine()
+    e.configure(2, "target", 70)
+    e.on_trends(0, trends(2, info(62.0, eta=600)), True)
+    e.configure(2, "target", 80)  # new target: new heads-up
+    assert len(e.on_trends(1, trends(2, info(70.0, eta=600)), True)) == 1
+    off = engine(heads_up_minutes=0.0)
+    off.configure(2, "target", 70)
+    assert off.on_trends(0, trends(2, info(69.0, eta=60)), True) == []
+
+
+def test_no_heads_up_without_estimate_or_after_target_or_for_range():
+    e = engine()
+    e.configure(2, "target", 70)
+    assert e.on_trends(0, trends(2, info(69.0, eta=None)), True) == []
+    e.on_reading(1, reading(70.5), True)  # reached
+    assert e.on_trends(2, trends(2, info(70.5, eta=60)), True) == []
+    r = engine()
+    r.configure(1, "range", low=100, high=150)
+    assert [n.key for n in r.on_trends(0, trends(1, info(120.0, eta=60)), True)] == []
+    assert e.on_trends(3, trends(2, info(65.0, eta=60)), cook_active=False) == []
+
+
+def test_drop_alert_after_grace():
+    e = engine()  # defaults: 5 °C in 10 min, grace 120 s
+    e.configure(1, "range", low=100, high=150)
+    assert e.on_trends(0, trends(1, info(126.0, drop_peak=130.0)), True) == []  # 4 °C: fine
+    assert e.on_trends(10, trends(1, info(124.0, drop_peak=130.0)), True) == []  # 6 °C: grace starts
+    assert e.on_trends(129, trends(1, info(123.0, drop_peak=130.0)), True) == []
+    [n] = e.on_trends(130, trends(1, info(123.0, drop_peak=130.0)), True)
+    assert n.key == "drop:1" and n.event == "drop" and n.priority == 4
+    assert n.title == "Grill dropping: 123 °C"
+    assert "fell 7.0 °C in the last 10 min (from 130 °C)" in n.message
+    assert e.on_trends(200, trends(1, info(120.0, drop_peak=130.0)), True) == []  # once
+
+
+def test_lid_opening_shorter_than_grace_is_silent():
+    e = engine()
+    e.configure(1, "range", low=100, high=150)
+    e.on_trends(0, trends(1, info(110.0, drop_peak=130.0)), True)
+    e.on_trends(60, trends(1, info(118.0, drop_peak=130.0)), True)
+    assert e.on_trends(90, trends(1, info(127.0, drop_peak=130.0)), True) == []  # recovered
+    assert e.on_trends(300, trends(1, info(110.0, drop_peak=130.0)), True) == []  # new dip, grace restarts
+
+
+def test_drop_rearms_after_recovery():
+    e = engine(drop_grace_seconds=0)
+    e.configure(1, "target", 90)
+    assert len(e.on_trends(0, trends(1, info(60.0, drop_peak=66.0)), True)) == 1
+    assert e.on_trends(1, trends(1, info(62.0, drop_peak=66.0)), True) == []  # still 4 down: not re-armed
+    e.on_trends(2, trends(1, info(64.0, drop_peak=66.0)), True)  # within 2.5 °C: re-armed
+    assert len(e.on_trends(3, trends(1, info(58.0, drop_peak=66.0)), True)) == 1
+
+
+def test_no_drop_alert_for_resting_meat_off_probes_or_when_disabled():
+    e = engine(drop_grace_seconds=0)
+    e.configure(2, "target", 70)
+    e.on_reading(0, reading(71.0), True)  # reached: the meat is pulled to rest
+    assert e.on_trends(1, trends(2, info(55.0, drop_peak=71.0)), True) == []
+    assert e.on_trends(1, trends(3, info(20.0, drop_peak=60.0)), True) == []  # probe 3 mode off
+    e.configure(1, "range", low=100, high=150)
+    e.set_drop(1, False, None, None)
+    assert e.on_trends(2, trends(1, info(90.0, drop_peak=130.0)), True) == []
+
+
+def test_per_probe_drop_overrides_and_validation():
+    e = engine(drop_grace_seconds=0)
+    e.configure(1, "range", low=100, high=150)
+    e.set_drop(1, None, 15.0, 5)
+    assert e.drop_rule(1) == {"enabled": True, "c": 15.0, "minutes": 5.0, "custom": True}
+    assert e.on_trends(0, trends(1, info(120.0, drop_peak=130.0)), True) == []  # 10 < 15
+    assert len(e.on_trends(1, trends(1, info(114.0, drop_peak=130.0)), True)) == 1
+    for bad in ((None, 0.5, None), (None, None, 500), ("yes", None, None), (None, float("nan"), None),
+                (None, True, None)):
+        with pytest.raises(ValueError):
+            e.set_drop(1, *bad)
+    assert e.drop_rule(2)["enabled"] is False  # mode off
+    assert engine().drop_rule(1) == {"enabled": False, "c": 5.0, "minutes": 10.0, "custom": False}
+
+
+def test_unplugged_probe_resets_drop_timer():
+    e = engine()
+    e.configure(1, "range", low=100, high=150)
+    e.on_trends(0, trends(1, info(120.0, drop_peak=130.0)), True)
+    e.on_trends(100, trends(1, None), True)
+    assert e.on_trends(200, trends(1, info(120.0, drop_peak=130.0)), True) == []  # grace restarted at 200
+
+
+def test_drop_settings_and_heads_up_state_persist():
+    e = engine(drop_grace_seconds=0)
+    e.configure(1, "range", low=100, high=150)
+    e.configure(2, "target", 70)
+    e.set_drop(1, None, 8.0, None)
+    e.on_trends(0, [info(120.0, drop_peak=130.0), info(65.0, eta=300), None, None], True)
+    other = engine(drop_grace_seconds=0)
+    other.load_settings(e.settings())
+    other.restore_runtime(e.runtime(), now=5)
+    assert other.drop_rule(1)["c"] == 8.0
+    assert other.on_trends(6, [info(120.0, drop_peak=130.0), info(66.0, eta=240), None, None], True) == []
+
+
+def test_event_tags_for_history():
+    e = engine()
+    e.configure(2, "target", 63)
+    [n] = e.on_reading(0, reading(64.0), True)
+    assert n.event == "target"
+    [r] = e.tick(120, cook_active=True, lost_contact=False)
+    assert r.event == ""  # reminders are not history events
+    [lost] = e.tick(500, cook_active=True, lost_contact=True)
+    assert lost.event == "lost_contact"

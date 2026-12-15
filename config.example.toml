@@ -51,6 +51,17 @@ max_repeats = 15
 rearm_hysteresis_c = 2.0  # a target re-arms once the probe drops this far below it
 snooze_minutes = 5.0
 pit_grace_seconds = 120   # a range probe must stay outside its range this long (lid opening)
+# "Ready at" estimate for target probes: average rise over this window.
+trend_window_minutes = 20.0
+trend_min_minutes = 5.0     # no estimate with less data than this
+heads_up_minutes = 15.0     # one heads-up this long before the estimated target time (0 = off)
+# Drop alert (on by default for target and range probes): a probe falls this
+# far below its peak of the last drop_minutes and stays there drop_grace_seconds.
+drop_c = 5.0
+drop_minutes = 10.0
+drop_grace_seconds = 120
+# These timings can also be changed on the web page (Settings); changes made
+# there take precedence over this file.
 
 [ntfy]
 server = "https://ntfy.sh"

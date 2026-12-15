@@ -11,10 +11,11 @@ from typing import Any
 
 from .config import Config
 from .decoder import Frame
-from .device import Device
+from .device import Device, device_id
 from .models import Action, Notice
 from .notify import HealthPinger, Notifier
 from .presets import Presets
+from .settings import Settings
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -49,6 +50,8 @@ class Gateway:
         self.clock = clock
         self.wall = wall
         self.presets = Presets(store)
+        # Page-editable alert timings, applied to cfg before anything reads it.
+        self.settings = Settings(cfg, store)
         self.devices: dict[str, Device] = {}
         self._by_address: dict[str, Device] = {}
         # address -> (monotonic time last heard, rssi), for IBT-4XS units
@@ -211,6 +214,20 @@ class Gateway:
             actions=(Action("view", "Open BBQ page", url + "/", clear=False),),
         ))
 
+    def cook_summary(self, cook: dict[str, Any]) -> dict[str, Any]:
+        """A cook for the History page: thermometer, names, stats."""
+        address = cook.get("device")
+        device = self.device_by_address(address)
+        names = cook.get("probe_names") or (device.names if device else list(self.cfg.probe_names))
+        return {
+            "id": cook["id"], "started_at": cook["started_at"], "ended_at": cook["ended_at"],
+            "end_reason": cook["end_reason"], "name": cook.get("name"), "notes": cook.get("notes"),
+            "device_id": device.id if device else (device_id(address) if address else None),
+            "device_name": device.name if device else (address or "Thermometer"),
+            "probe_names": names, "sample_count": cook.get("sample_count"),
+            "stats": self.store.cook_stats(cook["id"], self.wall()),
+        }
+
     def device_names(self) -> dict[str, str]:
         """address -> thermometer name, for labelling history."""
         return {d.address: d.name for d in self.devices.values()}
@@ -234,11 +251,9 @@ class Gateway:
             ],
             "presets": self.presets.list(),
             "rules": {
-                "snooze_minutes": self.cfg.alerts.snooze_minutes,
-                "repeat_minutes": self.cfg.alerts.repeat_minutes,
-                "range_grace_seconds": self.cfg.alerts.pit_grace_seconds,
-                "lost_contact_minutes": self.cfg.cook.lost_contact_minutes,
+                **self.settings.values(),
                 "new_cook_gap_minutes": self.cfg.cook.new_cook_gap_minutes,
+                "trend_min_minutes": self.cfg.alerts.trend_min_minutes,
             },
             "notify": self.notifier.status(),
             "healthchecks": self.pinger.status(),

@@ -68,6 +68,17 @@ class AlertConfig:
     # The pit must stay outside its band this long before alerting, so
     # opening the lid does not page you.
     pit_grace_seconds: int = 120
+    # Rise rate for the "ready at" estimate: best-fit line over this window,
+    # shown once at least trend_min_minutes of readings are available.
+    trend_window_minutes: float = 20.0
+    trend_min_minutes: float = 5.0
+    # One heads-up notification this long before the estimated target time (0 = off).
+    heads_up_minutes: float = 15.0
+    # Drop alert: a probe falls drop_c below its peak of the last drop_minutes
+    # and stays there drop_grace_seconds (so a lid opening does not page you).
+    drop_c: float = 5.0
+    drop_minutes: float = 10.0
+    drop_grace_seconds: int = 120
 
 
 @dataclass

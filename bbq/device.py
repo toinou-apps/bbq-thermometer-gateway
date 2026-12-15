@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import deque
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -14,6 +15,7 @@ from .cook import CookTracker
 from .decoder import Frame
 from .models import Notice
 from .store import Store
+from .trend import eta_seconds, peak, rate_per_minute, series
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +88,13 @@ class Device:
         self._last_heard: float | None = None  # any frame, including start-up noise
         self._appeared_at: float | None = None
         self._last_sample_slot: int | None = None
+        # Recent samples of the current cook for the rise rate and drop alerts.
+        self.history: deque[tuple[float, tuple[float | None, ...]]] = deque()
+        self.trends: list[dict[str, Any] | None] = [None] * PROBE_COUNT
+        if active:
+            since = self.wall() - self._history_seconds()
+            for ts, probes, _ in store.samples(active["id"], since=since):
+                self.history.append((ts, probes))
 
     # settings ------------------------------------------------------------
 
@@ -135,7 +144,7 @@ class Device:
             self._start_cook("auto")
         self.latest = frame.probes
         self.rssi = rssi
-        self._notify(self.alerts.on_reading(now, frame.probes, self.tracker.active))
+        self._emit(self.alerts.on_reading(now, frame.probes, self.tracker.active))
         # One sample per fixed time slot. Comparing against the previous
         # sample's time instead would skip readings that arrive a hair early
         # and stop recording altogether if the clock stepped backwards.
@@ -144,6 +153,60 @@ class Device:
         if self.cook_id is not None and slot != self._last_sample_slot:
             self._last_sample_slot = slot
             self.store.add_sample(wall, self.cook_id, frame.probes, rssi)
+            self.history.append((wall, frame.probes))
+            keep = wall - self._history_seconds()
+            while self.history and self.history[0][0] < keep:
+                self.history.popleft()
+
+    def _emit(self, notices: list[Notice]) -> None:
+        """Send notices, recording the noteworthy ones in the cook's history."""
+        for notice in notices:
+            if notice.event and self.cook_id is not None:
+                probe = _probe_of(notice.key)
+                value = self.latest[probe - 1] if probe else None
+                detail = None
+                if notice.event == "target" and probe:
+                    detail = f"{self.alerts.probes[probe - 1].target:g}"
+                try:
+                    self.store.add_event(self.cook_id, self.wall(), notice.event, probe, value, detail)
+                except Exception:
+                    log.exception("%s: could not record %s event", self.name, notice.event)
+        self._notify(notices)
+
+    # trends --------------------------------------------------------------
+
+    def _history_seconds(self) -> float:
+        a = self.cfg.alerts
+        longest_drop = max([a.drop_minutes] + [p.drop_minutes for p in self.alerts.probes if p.drop_minutes])
+        return (max(a.trend_window_minutes, longest_drop) + 1) * 60
+
+    def _compute_trends(self, now: float) -> list[dict[str, Any] | None]:
+        a = self.cfg.alerts
+        wall = self.wall()
+        live = self.tracker.link_up(now)
+        out: list[dict[str, Any] | None] = []
+        for i in range(PROBE_COUNT):
+            value = self.latest[i] if live else None
+            if value is None:
+                out.append(None)
+                continue
+            state = self.alerts.probes[i]
+            window = series(self.history, i, since=wall - a.trend_window_minutes * 60)
+            rate = rate_per_minute(window, a.trend_min_minutes * 60)
+            eta = None
+            if state.mode == "target" and not state.reached and state.target is not None:
+                eta = eta_seconds(value, state.target, rate)
+            rule = self.alerts.drop_rule(i + 1)
+            recent = series(self.history, i, since=wall - rule["minutes"] * 60)
+            top = peak(recent)
+            out.append({
+                "value": value,
+                "rate": rate,
+                "eta_seconds": eta,
+                "basis_minutes": (window[-1][0] - window[0][0]) / 60 if len(window) > 1 else 0.0,
+                "drop_peak": max(top, value) if top is not None else value,
+            })
+        return out
 
     # periodic ------------------------------------------------------------
 
@@ -158,16 +221,19 @@ class Device:
         if self.tracker.should_auto_end(now):
             log.info("%s: no data for %s min, ending cook", self.name, self.cfg.cook.auto_end_minutes)
             self.end_cook("auto")
-        self._notify(self.alerts.tick(now, cook_active=self.tracker.active,
-                                      lost_contact=self.tracker.lost_contact(now)))
+        self._emit(self.alerts.tick(now, cook_active=self.tracker.active,
+                                    lost_contact=self.tracker.lost_contact(now)))
+        self.trends = self._compute_trends(now)
+        self._emit(self.alerts.on_trends(now, self.trends, self.tracker.active))
         self.save_runtime()
 
     # cook control --------------------------------------------------------
 
     def _start_cook(self, reason: str) -> None:
         wall = self.wall()
-        self.cook_id = self.store.start_cook(wall, self.address)
+        self.cook_id = self.store.start_cook(wall, self.address, probe_names=list(self.names))
         self.cook_started_at = wall
+        self.history.clear()
         self.tracker.started(self.clock())
         self.alerts.reset()
         self.save_runtime()
@@ -190,6 +256,8 @@ class Device:
         self._resumed_last_wall = None
         self.cook_id = None
         self.cook_started_at = None
+        self.history.clear()
+        self.trends = [None] * PROBE_COUNT
         self.save_runtime()
         self._cook_changed()
         return True
@@ -202,7 +270,7 @@ class Device:
         self.save_settings()
         # Evaluate immediately so a probe already past its target alerts now.
         if self.tracker.link_up(self.clock()):
-            self._notify(self.alerts.on_reading(self.clock(), self.latest, self.tracker.active))
+            self._emit(self.alerts.on_reading(self.clock(), self.latest, self.tracker.active))
 
     def set_name(self, probe: int, name: str) -> None:
         if not isinstance(probe, int) or isinstance(probe, bool) or not 1 <= probe <= PROBE_COUNT:
@@ -212,6 +280,12 @@ class Device:
             raise ValueError("name must be 1 to 24 characters")
         self.names[probe - 1] = name
         self._set("probe_names", self.names)
+        if self.cook_id is not None:  # the cook's history shows the names in use
+            self.store.update_cook(self.cook_id, probe_names=list(self.names))
+
+    def set_drop(self, probe: int, enabled: bool | None, c: float | None, minutes: float | None) -> None:
+        self.alerts.set_drop(probe, enabled, c, minutes)
+        self.save_settings()
 
     def ack(self, probe: int) -> bool:
         done = self.alerts.ack(probe)
@@ -245,7 +319,21 @@ class Device:
                 "auto_start_blocked": self.tracker.blocked,
             },
             "probes": [
-                {"number": i + 1, "name": self.names[i], "value": self.latest[i], **alert["probes"][i]}
+                {"number": i + 1, "name": self.names[i], "value": self.latest[i], **alert["probes"][i],
+                 "trend": _public_trend(self.trends[i])}
                 for i in range(PROBE_COUNT)
             ],
         }
+
+
+def _probe_of(key: str) -> int | None:
+    """Probe number from a notice key such as "target:2"."""
+    _, _, tail = key.partition(":")
+    return int(tail) if tail.isdigit() else None
+
+
+def _public_trend(info: dict[str, Any] | None) -> dict[str, Any] | None:
+    if info is None:
+        return None
+    return {"rate_per_min": info["rate"], "eta_seconds": info["eta_seconds"],
+            "basis_minutes": info["basis_minutes"]}

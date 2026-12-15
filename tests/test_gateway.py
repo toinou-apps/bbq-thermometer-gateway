@@ -377,7 +377,8 @@ async def test_state_shape(make_gateway):
     assert d["id"] == DEV and d["name"] == "Smoker"
     assert d["link"] == {"up": False, "silence_seconds": None, "rssi": None, "lost_contact": False}
     assert set(d["probes"][0]) == {"number", "name", "value", "mode", "target", "low", "high", "reached", "acked",
-                                   "snoozed_for", "repeats", "range_status", "range_alerted", "preset_id"}
+                                   "snoozed_for", "repeats", "range_status", "range_alerted", "preset_id",
+                                   "heads_up_sent", "drop", "trend"}
     assert d["cook"] == {"active": False, "id": None, "started_at": None, "auto_start_blocked": False}
     assert s["rules"]["range_grace_seconds"] == 120
 
@@ -450,3 +451,102 @@ async def test_startup_filter_applies_again_after_switching_off_and_on(make_gate
     power_on(gw, mono, wall, then=real_frame(None, 22.0, None, None))
     d = dev(gw, "10082c464355")
     assert all(r[1][0] is None for r in gw.store.samples(d.cook_id))
+
+
+# --- trend, heads-up, drop, history events ------------------------------------------
+
+def cook_minutes(gw, mono, wall, minutes, pit, meat, step=5.0):
+    """Feed one frame every `step` s; pit/meat are functions of elapsed minutes."""
+    t = 0.0
+    while t <= minutes * 60:
+        gw.on_frame(ADDR, frame(pit(t / 60), meat(t / 60)), -60)
+        gw.tick()
+        mono.t += step; wall.t += step; t += step
+
+
+async def test_ready_at_estimate_and_heads_up(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    d = dev(gw)
+    d.set_name(2, "Brisket")
+    d.set_probe_alert(2, "target", 70)
+    # Meat rises 0.5 °C/min from 40 °C: reaches 70 °C after 60 min.
+    cook_minutes(gw, mono, wall, 3, pit=lambda m: 120.0, meat=lambda m: 40 + 0.5 * m)
+    p = gw.state()["devices"][0]["probes"][1]
+    assert p["trend"]["eta_seconds"] is None  # only 3 min of data: no estimate yet
+    cook_minutes(gw, mono, wall, 30, pit=lambda m: 120.0, meat=lambda m: 41.5 + 0.5 * m)
+    p = gw.state()["devices"][0]["probes"][1]
+    assert p["trend"]["rate_per_min"] == pytest.approx(0.5, abs=0.01)
+    assert p["trend"]["eta_seconds"] == pytest.approx((70 - p["value"]) / 0.5 * 60, rel=0.05)
+    assert 19 <= p["trend"]["basis_minutes"] <= 20.5
+    assert not [n for n in gw.notifier.sent if n.key == "heads_up:2"]
+    cook_minutes(gw, mono, wall, 15, pit=lambda m: 120.0, meat=lambda m: 56.5 + 0.5 * m)
+    [heads] = [n for n in gw.notifier.sent if n.key == "heads_up:2"]
+    assert heads.title == "Brisket about 15 min from 70 °C"
+    pit = gw.state()["devices"][0]["probes"][0]
+    assert pit["trend"]["eta_seconds"] is None  # mode off: no estimate
+    events = gw.store.events(d.cook_id)
+    assert [e["kind"] for e in events] == ["heads_up"] and events[0]["probe"] == 2
+
+
+async def test_drop_alert_end_to_end_and_history(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    d = dev(gw)
+    d.set_name(1, "Grill")
+    d.set_probe_alert(1, "range", low=80, high=150)
+    cook_minutes(gw, mono, wall, 10, pit=lambda m: 125.0, meat=lambda m: 50.0)
+    # Lid open: 12 °C dip for 1 minute, recovers: no alert.
+    cook_minutes(gw, mono, wall, 1, pit=lambda m: 113.0, meat=lambda m: 50.0)
+    cook_minutes(gw, mono, wall, 3, pit=lambda m: 125.0, meat=lambda m: 50.0)
+    assert not [n for n in gw.notifier.sent if n.key.startswith("drop:")]
+    # Fire dying: down 8 °C and stays there.
+    cook_minutes(gw, mono, wall, 4, pit=lambda m: 117.0, meat=lambda m: 50.0)
+    [n] = [n for n in gw.notifier.sent if n.key == "drop:1"]
+    assert n.title == "Grill dropping: 117 °C"
+    assert gw.state()["devices"][0]["probes"][0]["drop"]["alerted"] is True
+    # The meat probe (mode off) never alerts on drops.
+    assert not [n for n in gw.notifier.sent if n.key == "drop:2"]
+    summary = gw.cook_summary(gw.store.get_cook(d.cook_id))
+    assert [e["kind"] for e in gw.store.events(d.cook_id)] == ["drop"]
+    assert summary["probe_names"][0] == "Grill"
+    assert summary["stats"]["probes"][0]["max"] == 125.0 and summary["stats"]["probes"][0]["min"] == 113.0
+
+
+async def test_target_event_gives_time_to_target(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    d = dev(gw)
+    d.set_probe_alert(2, "target", 60)
+    cook_minutes(gw, mono, wall, 25, pit=lambda m: 120.0, meat=lambda m: 40 + m)
+    stats = gw.cook_summary(gw.store.get_cook(d.cook_id))["stats"]
+    [reached] = stats["targets_reached"]
+    assert reached["probe"] == 2 and reached["target"] == 60.0
+    assert reached["after_seconds"] == pytest.approx(20 * 60, abs=10)
+
+
+async def test_drop_alert_survives_restart_and_history_rebuilds(make_gateway, tmp_path):
+    path = str(tmp_path / "trend.db")
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(path=path, mono=mono, wall=wall)
+    dev(gw).set_probe_alert(2, "target", 90)
+    cook_minutes(gw, mono, wall, 20, pit=lambda m: 120.0, meat=lambda m: 40 + 0.5 * m)
+    gw.store.close()
+    mono2, wall2 = Clock(5.0), Clock(wall.t + 10)
+    gw2 = make_gateway(path=path, mono=mono2, wall=wall2)
+    assert len(dev(gw2).history) >= 200  # last 20 min reloaded from the database
+    gw2.on_frame(ADDR, frame(120.0, 50.2), -60)
+    gw2.tick()
+    p = gw2.state()["devices"][0]["probes"][1]
+    assert p["trend"]["rate_per_min"] == pytest.approx(0.5, abs=0.02)  # estimate available straight away
+
+
+async def test_settings_change_applies_to_running_cook(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(1, "range", low=80, high=150)
+    gw.settings.update({"drop_c": 20, "drop_grace_seconds": 0})
+    cook_minutes(gw, mono, wall, 5, pit=lambda m: 125.0, meat=lambda m: 50.0)
+    cook_minutes(gw, mono, wall, 2, pit=lambda m: 110.0, meat=lambda m: 50.0)  # 15 °C < 20
+    assert not [n for n in gw.notifier.sent if n.key == "drop:1"]
+    assert gw.state()["rules"]["drop_c"] == 20.0

@@ -27,3 +27,5 @@ class Notice:
     tags: tuple[str, ...] = ()
     click: str = ""
     actions: tuple[Action, ...] = field(default_factory=tuple)
+    # Recorded in the cook's history when set (e.g. "target", "drop").
+    event: str = ""

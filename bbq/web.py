@@ -18,8 +18,7 @@ from typing import Any
 from aiohttp import web
 
 from . import PROBE_COUNT
-from .alerts import validate
-from .device import device_id
+from .alerts import validate, validate_drop
 from .gateway import Gateway, RateLimited
 
 log = logging.getLogger(__name__)
@@ -172,13 +171,58 @@ async def events(request: web.Request) -> web.StreamResponse:
 
 async def cooks(request: web.Request) -> web.Response:
     gw = request.app[GATEWAY]
-    names = gw.device_names()
-    items = []
-    for cook in gw.store.list_cooks():
-        address = cook.pop("device")
-        items.append({**cook, "device_id": device_id(address) if address else None,
-                      "device_name": names.get(address, address or "Thermometer")})
-    return web.json_response({"cooks": items})
+    return web.json_response({"cooks": [gw.cook_summary(c) for c in gw.store.list_cooks()]})
+
+
+async def cook_detail(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    cook_id = _cook_id(request)
+    return web.json_response({**gw.cook_summary(gw.store.get_cook(cook_id)),
+                              "events": gw.store.events(cook_id)})
+
+
+async def cook_update(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    cook_id = _cook_id(request)
+    data = await _body(request)
+    fields: dict[str, Any] = {}
+    for key, limit in (("name", 60), ("notes", 2000)):
+        if key in data:
+            value = data[key]
+            if value is not None and not isinstance(value, str):
+                return _error(f"{key} must be text or null")
+            value = (value or "").strip()
+            if len(value) > limit:
+                return _error(f"{key} must be at most {limit} characters")
+            fields[key] = value or None
+    if not fields:
+        return _error("send name and/or notes")
+    gw.store.update_cook(cook_id, **fields)
+    return web.json_response({"ok": True, "cook": gw.cook_summary(gw.store.get_cook(cook_id))})
+
+
+async def cook_delete(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    cook_id = _cook_id(request)
+    try:
+        gw.store.delete_cook(cook_id)
+    except ValueError as exc:
+        return _error(str(exc), status=409)
+    return web.json_response({"ok": True})
+
+
+async def get_settings(request: web.Request) -> web.Response:
+    return web.json_response(request.app[GATEWAY].settings.describe())
+
+
+async def set_settings(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    data = await _body(request)
+    try:
+        gw.settings.update(data)
+    except ValueError as exc:
+        return _error(str(exc))
+    return web.json_response({"ok": True, **gw.settings.describe()})
 
 
 async def samples(request: web.Request) -> web.Response:
@@ -199,7 +243,7 @@ async def cook_csv(request: web.Request) -> web.Response:
     writer = csv.writer(buf)
     cook = gw.store.get_cook(cook_id)
     device = gw.device_by_address(cook["device"])
-    probe_names = device.names if device else gw.cfg.probe_names
+    probe_names = cook.get("probe_names") or (device.names if device else gw.cfg.probe_names)
     writer.writerow(["time_utc", *(f"{name} (C)" for name in probe_names), "rssi_dbm"])
     for ts, probes, rssi in gw.store.samples(cook_id):
         stamp = datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
@@ -228,6 +272,15 @@ async def set_probe(request: web.Request) -> web.Response:
             raise ValueError(f"probe must be 1..{PROBE_COUNT}")
         if "name" in data and not isinstance(data["name"], str):
             raise ValueError("name must be text")
+        drop = None
+        if "drop" in data:
+            raw = data["drop"]
+            if not isinstance(raw, dict) or set(raw) - {"enabled", "c", "minutes"}:
+                raise ValueError("drop must be an object with enabled, c and/or minutes")
+            if raw.get("enabled") is not None and not isinstance(raw.get("enabled"), bool):
+                raise ValueError("drop enabled must be true, false or null")
+            drop = (raw.get("enabled"), _number(raw, "c"), _number(raw, "minutes"))
+            validate_drop(*drop)
         alert = None
         if "mode" in data:
             if not isinstance(data["mode"], str):
@@ -238,6 +291,8 @@ async def set_probe(request: web.Request) -> web.Response:
             gw.set_name(probe, data["name"])
         if alert:
             gw.set_probe_alert(probe, *alert)
+        if drop is not None:
+            gw.set_drop(probe, *drop)
     except ValueError as exc:
         return _error(str(exc))
     return web.json_response({"ok": True})
@@ -359,6 +414,11 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     r.add_get("/api/state", state)
     r.add_get("/api/events", events)
     r.add_get("/api/cooks", cooks)
+    r.add_get("/api/cooks/{cook}", cook_detail)
+    r.add_post("/api/cooks/{cook}", cook_update)
+    r.add_delete("/api/cooks/{cook}", cook_delete)
+    r.add_get("/api/settings", get_settings)
+    r.add_post("/api/settings", set_settings)
     r.add_get("/api/cooks/{cook}/samples", samples)
     r.add_get("/api/cooks/{cook}/csv", cook_csv)
     r.add_post("/api/devices/{device}/probes/{probe}", set_probe)
