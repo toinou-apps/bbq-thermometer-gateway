@@ -8,8 +8,9 @@ manufacturer-data payload:
     0-1    company id, always 0x0000
     2-3    always 0x0000
     4-9    the device's MAC address
-    10-17  four little-endian signed int16 probe readings in 0.1 degC,
-           0xFFFF (-1) meaning "no probe plugged in"
+    10-17  four little-endian signed int16 probe readings in 0.1 degC.
+           An empty socket reads 0xFFF6 (-1.0 degC) on a real IBT-4XS, as in
+           the Theengs captures; inkbird-ble also treats 0xFFFF as empty.
 
 The local name ("iBBQ") is only sent in the scan response, so the frame itself
 is what identifies the device. Requiring company id 0 and two zero bytes keeps
@@ -25,7 +26,11 @@ from dataclasses import dataclass
 from . import PROBE_COUNT
 
 FRAME_LENGTH = 18
-NO_PROBE = -1
+NO_PROBE = -1  # what encode() writes for an empty socket
+# Raw values meaning "no probe in this socket". 0xFFF6 was confirmed on a real
+# IBT-4XS (empty sockets showed -1.0 degC). Other negative readings are kept:
+# a probe in a cold smoker or ice water can genuinely read below zero.
+UNPLUGGED = frozenset({-1, -10})  # 0xFFFF, 0xFFF6
 # The IBT-4XS probes are specified for well under these limits; anything
 # outside is a corrupt frame, not a temperature.
 MIN_PLAUSIBLE_C = -50.0
@@ -63,7 +68,7 @@ def decode_bytes(data: bytes) -> Frame | None:
         return None
     probes: list[float | None] = []
     for raw in _PROBES.unpack(data[10:18]):
-        if raw == NO_PROBE:
+        if raw in UNPLUGGED:
             probes.append(None)
             continue
         value = raw / 10.0

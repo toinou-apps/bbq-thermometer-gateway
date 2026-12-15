@@ -20,6 +20,25 @@ def test_inkbird_ble_fixture():
     assert frame.probes == (26.0, 25.0, 26.0, 25.0)
 
 
+def test_theengs_fixture_with_empty_socket():
+    # Theengs test_ble.cpp second IBT-4XS capture; its expected output has no tempc2.
+    frame = decode_bytes(bytes.fromhex("00000000aabbccddeeff0401f6ff58021202"))
+    assert frame.probes == (26.0, None, 60.0, 53.0)
+
+
+def test_real_device_empty_sockets_are_unplugged():
+    # Seen on the user's IBT-4XS: only probe 2 plugged in, the others read 0xFFF6.
+    data = bytes.fromhex("00000000aabbccddeeff" + "f6ff" + "1801" + "f6ff" + "f6ff")
+    frame = decode_bytes(data)
+    assert frame.probes == (None, 28.0, None, None)
+    assert frame.has_probe
+
+
+def test_empty_thermometer_does_not_count_as_a_probe():
+    data = bytes.fromhex("00000000aabbccddeeff" + "f6ff" * 4)
+    assert not decode_bytes(data).has_probe
+
+
 def test_unplugged_probe_is_none():
     data = bytes.fromhex("00000000aabbccddeeff0401ffff5802ffff")
     frame = decode_bytes(data)
@@ -31,6 +50,11 @@ def test_all_unplugged():
     frame = decode(encode((None, None, None, None)))
     assert frame.probes == (None, None, None, None)
     assert not frame.has_probe
+
+
+def test_other_negative_readings_kept():
+    frame = decode(encode((-0.9, -1.1, -12.5, 0.0)))
+    assert frame.probes == (-0.9, -1.1, -12.5, 0.0)
 
 
 def test_sub_zero_kept():

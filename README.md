@@ -234,11 +234,11 @@ every option and its default.
 
 These could not be verified without your hardware:
 
-1. **Unplugged probes.** Two reference decoders disagree. Theengs treats any
-   reading whose high byte is `0xFF` as "no probe"; Home Assistant's
-   inkbird-ble only treats `0xFFFF` that way (so sub-zero readings work). This
-   project follows inkbird-ble. If an unplugged probe shows a value between
-   −0.1 and −25.5 °C, report it and the decoder can switch.
+1. ~~**Unplugged probes.**~~ Settled on a real IBT-4XS: an empty socket
+   reports `0xFFF6` (−1.0 °C), as the Theengs decoder expects. Both `0xFFF6`
+   and `0xFFFF` now mean "unplugged". Other sub-zero readings are kept, so a
+   probe in a cold smoker still works; only an exact −1.0 °C reading is read
+   as "unplugged".
 2. **°F display.** Readings are assumed to be broadcast in °C even when the
    display shows °F (inkbird-ble assumes the same).
 3. **BBQ Go blocking.** Confirm the Pi loses the signal while the app is
