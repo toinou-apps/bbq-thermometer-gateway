@@ -226,7 +226,8 @@ the check cannot be paused, so it would alert you after every cook.
   screen awake over https, and the Pi's page is plain http.
 - **A cook starts by itself** when a probe is plugged in and the thermometer
   is on.
-- **Set up each probe** on its card: give it a name (e.g. "Grill",
+- **Set up each probe** with **Set up** on the selected probe (or in
+  Settings → Probes): give it a name (e.g. "Grill",
   "Brisket") and choose what it watches:
   - **Target**: alert when it reaches a temperature, e.g. the meat at 70 °C.
   - **Range**: alert if it stays outside a range for 2 minutes, e.g. the grill
@@ -306,6 +307,17 @@ These could not be verified without your hardware:
    connected and regains it when you close the app.
 4. **Notification buttons in the background.** Whether iOS runs ntfy's
    buttons without opening the app.
+5. **Ready-at accuracy and drop-alert defaults** (5 °C below the 10-min peak
+   for 2 min) on a real cook with your grill. Both can be tuned in
+   Settings → Alerts.
+6. **The new page on a real iPhone/iPad:** layout, Home Screen icon and the
+   full-screen button were only tested in Chrome with phone and tablet sizes.
+   Very small iPhones (320×568) scroll slightly with 3 thermometers and alerts.
+7. **Real ntfy delivery** to your phone (test notification).
+
+Known limits: the screen can't be kept awake over plain http (set auto-lock
+to Never while cooking); with an alert active its title shows in both the
+status bar and the alert card.
 
 ## Development
 
