@@ -84,3 +84,15 @@ def make_gateway(tmp_path):
             gw.store.close()
         except Exception:
             pass
+
+
+@pytest.fixture(autouse=True)
+def no_swallowed_errors(request, caplog):
+    """The 1 s loop and the radio callback log and swallow exceptions so the
+    service keeps running; in tests such an exception must fail the test."""
+    yield
+    if request.node.get_closest_marker("allow_swallowed_errors"):
+        return
+    swallowed = [r for r in caplog.records
+                 if r.name in ("bbq.gateway", "bbq.device") and r.levelname in ("ERROR", "CRITICAL")]
+    assert not swallowed, "swallowed exception: " + "; ".join(r.getMessage() for r in swallowed)

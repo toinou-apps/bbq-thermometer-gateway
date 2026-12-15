@@ -20,6 +20,7 @@ from typing import Any
 from . import PROBE_COUNT
 from .config import AlertConfig, CookConfig
 from .models import Action, Notice
+from .trend import MIN_RISE_PER_MINUTE
 
 P_LOW, P_DEFAULT, P_HIGH, P_MAX = 2, 3, 4, 5
 MODES = ("off", "target", "range")
@@ -50,12 +51,23 @@ class ProbeAlert:
     out_since: float | None = None
     range_last: float | None = None  # when this probe was last in-hand for the range timer
     range_alerted: bool = False
-    # heads-up / drop state
+    # heads-up / drop state. target_hit survives the 2 °C re-arm, so resting
+    # meat cooling below its target is not mistaken for a problem.
+    target_hit: bool = False
     heads_up_sent: bool = False
     drop_since: float | None = None
     drop_alerted: bool = False
 
+    def rearm_target(self) -> None:
+        """Re-arm the target alert only (the probe cooled past the hysteresis)."""
+        self.reached = False
+        self.acked = False
+        self.snoozed_until = None
+        self.repeats = 0
+        self.next_repeat_at = None
+
     def rearm(self) -> None:
+        self.target_hit = False
         self.reached = False
         self.acked = False
         self.snoozed_until = None
@@ -188,7 +200,7 @@ class AlertEngine:
         """Alert state worth keeping across a restart within the same cook."""
         return [{"reached": p.reached, "acked": p.acked, "repeats": p.repeats,
                  "range_alerted": p.range_alerted, "out_side": p.out_side if p.range_alerted else None,
-                 "heads_up_sent": p.heads_up_sent, "drop_alerted": p.drop_alerted}
+                 "heads_up_sent": p.heads_up_sent, "drop_alerted": p.drop_alerted, "target_hit": p.target_hit}
                 for p in self.probes]
 
     def restore_runtime(self, data: list[dict[str, Any]] | None, now: float) -> None:
@@ -205,6 +217,7 @@ class AlertEngine:
                 state.out_since = now
             if state.mode == "target":
                 state.heads_up_sent = bool(item.get("heads_up_sent"))
+                state.target_hit = bool(item.get("target_hit")) or state.reached
             if state.mode != "off":
                 state.drop_alerted = bool(item.get("drop_alerted"))
 
@@ -323,8 +336,11 @@ class AlertEngine:
     def _check_heads_up(self, number: int, state: ProbeAlert, info: dict[str, Any]) -> list[Notice]:
         eta = info.get("eta_seconds")
         lead = self.cfg.heads_up_minutes * 60
-        if (state.mode != "target" or state.reached or state.heads_up_sent or lead <= 0
-                or eta is None or eta > lead):
+        recent = info.get("recent_rate")
+        # The estimate averages the whole window; also require the probe to be
+        # rising right now, so a stall or a cool-down does not trigger it.
+        if (state.mode != "target" or state.target_hit or state.heads_up_sent or lead <= 0
+                or eta is None or eta > lead or recent is None or recent < MIN_RISE_PER_MINUTE):
             return []
         state.heads_up_sent = True
         who = self._who(number)
@@ -341,8 +357,11 @@ class AlertEngine:
     def _check_drop(self, number: int, state: ProbeAlert, info: dict[str, Any], now: float) -> list[Notice]:
         rule = self.drop_rule(number)
         value, top = info["value"], info.get("drop_peak")
-        # Resting meat cools on purpose: no drop alert once the target is reached.
-        if not rule["enabled"] or top is None or (state.mode == "target" and state.reached):
+        # Resting meat cools on purpose: no drop alert once the target was hit.
+        # Outside its range a range probe already has the range alert.
+        outside = state.mode == "range" and (
+            (state.low is not None and value < state.low) or (state.high is not None and value > state.high))
+        if not rule["enabled"] or top is None or (state.mode == "target" and state.target_hit) or outside:
             state.drop_since = None
             return []
         fallen = top - value
@@ -373,12 +392,13 @@ class AlertEngine:
     def _check_target(self, number: int, state: ProbeAlert, value: float, now: float) -> list[Notice]:
         assert state.target is not None
         if not state.reached and value >= state.target:
-            state.rearm()
+            state.rearm_target()
             state.reached = True
+            state.target_hit = True
             state.next_repeat_at = now + self.cfg.repeat_minutes * 60
             return [self._target_notice(number, value, reminder=False)]
         if state.reached and value < state.target - self.cfg.rearm_hysteresis_c:
-            state.rearm()
+            state.rearm_target()
         return []
 
     def _check_range(self, number: int, state: ProbeAlert, value: float, now: float) -> list[Notice]:

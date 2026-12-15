@@ -142,3 +142,15 @@ def test_old_database_gets_new_columns(tmp_path):
     assert (c["name"], c["notes"], c["probe_names"]) == (None, None, None)
     store.update_cook(1, name="Old cook")
     assert store.list_cooks()[0]["name"] == "Old cook"
+
+
+def test_stats_include_unsaved_samples_without_forcing_a_write():
+    store = Store(":memory:")
+    cook = store.start_cook(0.0)
+    store.add_sample(1.0, cook, (100.0, None, None, None), None)
+    store.flush()
+    store.add_sample(2.0, cook, (130.0, 20.0, None, None), None)
+    stats = store.cook_stats(cook, now=10.0)
+    assert store.pending == 1  # review L1: reading stats did not commit
+    assert stats["probes"][0] == {"number": 1, "min": 100.0, "max": 130.0}
+    assert stats["probes"][1] == {"number": 2, "min": 20.0, "max": 20.0}

@@ -22,7 +22,7 @@ SPEC: dict[str, tuple[str, str, float, float, bool]] = {
     "snooze_minutes": ("alerts", "snooze_minutes", 1, 120, False),
     "range_grace_seconds": ("alerts", "pit_grace_seconds", 0, 1800, True),
     "lost_contact_minutes": ("cook", "lost_contact_minutes", 1, 60, False),
-    "trend_window_minutes": ("alerts", "trend_window_minutes", 5, 120, False),
+    "trend_window_minutes": ("alerts", "trend_window_minutes", 10, 120, False),
     "heads_up_minutes": ("alerts", "heads_up_minutes", 0, 120, False),
     "drop_c": ("alerts", "drop_c", 1, 100, False),
     "drop_minutes": ("alerts", "drop_minutes", 1, 120, False),
@@ -68,7 +68,7 @@ class Settings:
                 self._check(name, value)
         for name, value in changes.items():
             self._apply(name, value)
-            if value is None:
+            if value is None or self._read(name) == self.defaults[name]:
                 self.overrides.pop(name, None)
             else:
                 self.overrides[name] = self._read(name)

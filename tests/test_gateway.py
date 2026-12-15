@@ -30,7 +30,7 @@ async def test_auto_lock_when_no_thermometers_configured(make_gateway):
     gw.on_frame(ADDR.lower(), frame(None, None, None, None), -60)
     d = dev(gw)
     assert d.name == "Thermometer" and not d.tracker.active
-    assert gw.store.get_setting("locked_address") == ADDR
+    assert gw.store.get_setting("devices") == [{"address": ADDR, "name": "Thermometer"}]
 
     mono.t += 1; wall.t += 1
     gw.on_frame(ADDR, frame(25.0, 5.0), -61)
@@ -231,6 +231,7 @@ async def test_stale_check_waits_for_clock_correction(make_gateway, tmp_path):
     assert not dev(gw2).tracker.active and keys(gw2) == []
 
 
+@pytest.mark.allow_swallowed_errors
 async def test_frame_errors_do_not_escape(make_gateway, monkeypatch):
     gw = make_gateway()
 
@@ -373,7 +374,8 @@ async def test_state_shape(make_gateway):
     gw.set_radio(True)
     assert gw.state()["radio"] == {"ok": True, "error": None}
     [d] = s["devices"]
-    assert set(d) == {"id", "name", "address", "link", "cook", "probes"}
+    assert set(d) == {"id", "name", "address", "link", "cook", "probes", "source", "removable"}
+    assert (d["source"], d["removable"]) == ("config", False)
     assert d["id"] == DEV and d["name"] == "Smoker"
     assert d["link"] == {"up": False, "silence_seconds": None, "rssi": None, "lost_contact": False}
     assert set(d["probes"][0]) == {"number", "name", "value", "mode", "target", "low", "high", "reached", "acked",
@@ -550,3 +552,76 @@ async def test_settings_change_applies_to_running_cook(make_gateway):
     cook_minutes(gw, mono, wall, 2, pit=lambda m: 110.0, meat=lambda m: 50.0)  # 15 °C < 20
     assert not [n for n in gw.notifier.sent if n.key == "drop:1"]
     assert gw.state()["rules"]["drop_c"] == 20.0
+
+
+# --- review findings (Sonnet 5.5 review of the trend/drop features) -----------------
+
+async def test_resting_meat_cooling_past_hysteresis_gives_no_heads_up_or_drop(make_gateway):
+    # H1: target 90, rise 1 °C/min to 91, then rest: cools 0.7 °C/min well past 90-2 and 90-5.
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(2, "target", 90)
+    cook_minutes(gw, mono, wall, 30, pit=lambda m: 120.0, meat=lambda m: 61 + m)
+    dev(gw).ack(2)
+    cook_minutes(gw, mono, wall, 25, pit=lambda m: 120.0, meat=lambda m: 91 - 0.7 * m)
+    keys = [n.key for n in gw.notifier.sent]
+    assert keys.count("heads_up:2") <= 1 and "drop:2" not in keys, keys
+    assert keys.count("target:2") == 1
+
+
+async def test_stall_is_seen_as_not_rising_now(make_gateway):
+    # S2: fast rise then flat (the stall). The 20-min average still predicts
+    # arrival, but the recent rate - which gates the heads-up - is ~0.
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(2, "target", 95)
+    cook_minutes(gw, mono, wall, 12, pit=lambda m: 120.0, meat=lambda m: 30 + 3 * m)
+    cook_minutes(gw, mono, wall, 8, pit=lambda m: 120.0, meat=lambda m: 66.0)
+    t = dev(gw).trends[1]
+    assert t["eta_seconds"] is not None and t["rate"] > 0.5
+    assert abs(t["recent_rate"]) < 0.05
+
+
+async def test_clock_stepping_back_does_not_break_the_estimate(make_gateway):
+    # M1
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(2, "target", 90)
+    cook_minutes(gw, mono, wall, 30, pit=lambda m: 120.0, meat=lambda m: 40 + 0.5 * m)
+    wall.t -= 3600
+    cook_minutes(gw, mono, wall, 6, pit=lambda m: 120.0, meat=lambda m: 55 + 0.5 * m)
+    trend = gw.state()["devices"][0]["probes"][1]["trend"]
+    assert trend["rate_per_min"] == pytest.approx(0.5, abs=0.02) and trend["basis_minutes"] > 0
+    assert len(dev(gw).history) < 100
+
+
+async def test_a_bogus_above_range_reading_does_not_cause_a_drop_alert(make_gateway):
+    # S1: one 301.0 (above range) mid-cook must not become the "peak".
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(1, "range", low=80, high=400)
+    cook_minutes(gw, mono, wall, 2, pit=lambda m: 120.0, meat=lambda m: 50.0)
+    cook_minutes(gw, mono, wall, 0, pit=lambda m: 301.0, meat=lambda m: 50.0)
+    cook_minutes(gw, mono, wall, 5, pit=lambda m: 120.0, meat=lambda m: 50.0)
+    assert not [n for n in gw.notifier.sent if n.key == "drop:1"]
+
+
+async def test_range_probe_below_min_gets_the_range_alert_not_also_a_drop(make_gateway):
+    # L2: a range probe falling out of range was paged twice.
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall)
+    dev(gw).set_probe_alert(1, "range", low=110, high=150)
+    cook_minutes(gw, mono, wall, 5, pit=lambda m: 120.0, meat=lambda m: 50.0)
+    cook_minutes(gw, mono, wall, 5, pit=lambda m: 100.0, meat=lambda m: 50.0)
+    keys = [n.key for n in gw.notifier.sent]
+    assert "range:1" in keys and "drop:1" not in keys, keys
+
+
+async def test_estimate_works_with_the_smallest_window(make_gateway):
+    # M3: a 10-min window (the minimum on the page) must produce an estimate.
+    mono, wall = Clock(), Clock(1_765_800_000.3)
+    gw = make_gateway(mono=mono, wall=wall)
+    gw.settings.update({"trend_window_minutes": 10})
+    dev(gw).set_probe_alert(2, "target", 90)
+    cook_minutes(gw, mono, wall, 6, pit=lambda m: 120.0, meat=lambda m: 40 + 0.5 * m, step=5.0)
+    assert gw.state()["devices"][0]["probes"][1]["trend"]["eta_seconds"] is not None

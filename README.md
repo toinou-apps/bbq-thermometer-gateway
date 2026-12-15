@@ -86,8 +86,24 @@ devices) and the address to put in the config:
 | < −93 | Poor: move the Pi or use a dongle near the window facing the grill |
 
 Switch on **all** your thermometers before scanning: scan.py gives a verdict
-for each one and prints a ready-to-paste block. Put it in
-`/etc/bbq/config.toml` with a name you'll recognise:
+for each one.
+
+### Register your thermometers
+
+The Pi only uses thermometers you have **registered**, so a neighbour's
+Inkbird at a cook-out is never picked up. Unregistered ones nearby are ignored
+(no cook, no alerts, nothing recorded) and only listed in Settings.
+
+- **On the page (easiest):** Settings → Thermometers lists the ones nearby with
+  their signal strength. Tap **Add** and give it a name. The strongest signal
+  is usually the one next to the Pi; to be sure, switch yours off and on and
+  see which one disappears. You can rename or remove them there later; a
+  removed thermometer keeps its history.
+- **On a fresh install** with nothing registered, the first thermometer heard
+  is registered automatically as "Thermometer". After that, nothing is added
+  without you.
+- **Or in the config file** (these can't be removed from the page): paste the
+  block scan.py prints into `/etc/bbq/config.toml` with names you'll recognise:
 
 ```toml
 [[thermometers]]
@@ -99,10 +115,7 @@ name = "Kettle"
 address = "11:22:33:44:55:66"
 ```
 
-then `sudo systemctl restart bbq`. If you list none, the Pi locks onto the
-first IBT-4XS it hears and remembers it. Thermometers that aren't listed are
-ignored. The web page shows them as "nearby" with their address so you can
-add them. Up to 8 thermometers.
+then `sudo systemctl restart bbq`. Up to 8 thermometers.
 
 **Each thermometer is independent:**
 - it has its own cook, which starts when its probes are plugged in
@@ -127,6 +140,8 @@ use the same placement advice. Presets are shared by all thermometers.
 | Alert | Priority | Buttons |
 |---|---|---|
 | Probe reached target | 5, repeats every 2 min (max 15) | Acknowledge · Snooze 5 min · Open |
+| Heads-up: about 15 min before a target (estimate) | 4, once | Open |
+| Probe dropping: 5 °C below its 10-min peak for 2 min | 4, once per drop | Open |
 | Lost contact for 5 min during a cook | 5, once | End cook · Open |
 | Range probe outside its range for 2+ min | 4, once per excursion | Open |
 | Range probe back in range | 3 | n/a |
@@ -135,6 +150,20 @@ use the same placement advice. Presets are shared by all thermometers.
 A target alert stops repeating when you tap **Acknowledge** or the probe
 drops 2 °C below the target. **Snooze** pauses it for 5 minutes, after which it
 repeats only if the probe is still at or above the target.
+
+**Heads-up** uses the "ready at" estimate (below) and only fires while the
+probe is actually rising, so a stall doesn't trigger it.
+
+**Drop alerts** are on by default for every Target and Range probe and can be
+changed or turned off per probe. They catch a dying fire, a lid left open or
+a probe slipping out of the meat. To avoid false alarms they stay quiet:
+- for a lid opening shorter than 2 minutes
+- once a Target probe has reached its target (resting meat cools on purpose)
+- while a Range probe is below its minimum (the range alert covers that)
+- for unplugged probes and the thermometer's start-up readings
+
+All the timings above can be changed on the page in **Settings → Alerts**
+(saved on the Pi) or in `config.toml`.
 
 ## 4. Remote access (Tailscale)
 
@@ -207,8 +236,15 @@ the check cannot be paused, so it would alert you after every cook.
   carries on and acknowledged alerts stay acknowledged. If the Pi was off for
   more than 2 hours (e.g. a power cut), the old cook is ended as "stale"
   instead of paging you.
-- History: past cooks are listed on the page, each with a **CSV** download.
-  Finished cooks are kept 365 days.
+- **Ready at:** for Target probes the page estimates when the target will be
+  reached, from the average rise over the last 20 minutes (a best-fit line,
+  so one noisy reading doesn't throw it). It appears after 5 minutes of data,
+  disappears when the temperature isn't rising, and is only an estimate: big
+  cuts like brisket stall around 65–75 °C, and the estimate then moves later.
+- **History:** every cook with its thermometer, duration, highest temperature
+  per probe and how long each target took. Give a cook a name and notes
+  ("Brisket 5 kg, oak, wrapped at 70 °C"), view its chart and events, download
+  its CSV, or delete it. Finished cooks are kept 365 days.
 
 All settings are in `/etc/bbq/config.toml`; see `config.example.toml` for
 every option and its default.
@@ -224,7 +260,8 @@ every option and its default.
 | "Phone notifications failing" banner | Pi has no internet, or ntfy.sh rate limit (250 messages/day per IP on the free tier). See `journalctl -u bbq` |
 | Notification buttons do nothing | Phone can't reach `public_url`: is Tailscale on? Use the web page instead |
 | Alerts arrive silently | Phone on mute (see limits); Time Sensitive not allowed for ntfy |
-| Wrong thermometer (neighbour's) | List yours under `[[thermometers]]`; unlisted ones are ignored |
+| Wrong thermometer (neighbour's) | Remove it in Settings → Thermometers and add yours; unregistered ones are ignored |
+| My new thermometer doesn't show up | It isn't registered yet: Settings → Thermometers → Add |
 | A thermometer shows "No signal" but the others work | Its battery, its distance, or BBQ Go connected to that one |
 | A probe shows a small negative value when unplugged | See "Open questions" below |
 | Page shows "unknown host name" | You opened it under a name the Pi doesn't know: add it to `[web] allowed_hosts` |
@@ -266,6 +303,8 @@ bbq/device.py         one thermometer: its cook, alerts, probe names, readings
 bbq/cook.py           when a cook starts / ends
 bbq/alerts.py         alert rules (target, range, lost contact)
 bbq/presets.py        saved probe settings (create/edit/duplicate/delete)
+bbq/trend.py          rise rate and "ready at" estimate
+bbq/settings.py       alert timings editable on the page
 bbq/notify.py         ntfy push + healthchecks.io pings
 bbq/store.py          SQLite history
 bbq/web.py            HTTP API + server-sent events

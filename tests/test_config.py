@@ -114,3 +114,14 @@ def test_bad_toml(tmp_path):
     path.write_text("[web\n")
     with pytest.raises(ConfigError):
         load(path)
+
+
+@pytest.mark.parametrize("alerts", [
+    {"drop_c": 0.0}, {"drop_c": -1.0}, {"drop_minutes": 0.0}, {"drop_grace_seconds": -5},
+    {"trend_window_minutes": 0.0}, {"trend_min_minutes": 0.0}, {"trend_window_minutes": 6.0},
+    {"heads_up_minutes": -1.0}, {"pit_grace_seconds": -1}, {"drop_c": float("inf")},
+])
+def test_invalid_alert_timings_in_config(alerts):
+    # Review H2: these were silently accepted and caused false or missing alerts.
+    with pytest.raises(ConfigError):
+        parse({"alerts": alerts})

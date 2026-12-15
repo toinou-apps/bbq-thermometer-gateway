@@ -11,6 +11,8 @@ from collections.abc import Sequence
 
 # Below this the temperature is treated as flat: an estimate would be days away.
 MIN_RISE_PER_MINUTE = 0.05
+# The IBT-4XS reports 301.0 for "above its 0-300 °C range": not a temperature.
+ABOVE_RANGE_C = 300.5
 
 
 def series(history: Sequence[tuple[float, tuple[float | None, ...]]], index: int,
@@ -27,6 +29,8 @@ def series(history: Sequence[tuple[float, tuple[float | None, ...]]], index: int
         value = probes[index]
         if value is None:
             break
+        if value > ABOVE_RANGE_C:
+            continue
         points.append((ts, value))
     points.reverse()
     return points

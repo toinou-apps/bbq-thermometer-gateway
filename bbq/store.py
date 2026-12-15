@@ -156,10 +156,16 @@ class Store:
         cook = self.get_cook(cook_id)
         if cook is None:
             return None
-        self.flush()
-        row = self._db.execute(
+        row = list(self._db.execute(
             "SELECT MIN(p1), MAX(p1), MIN(p2), MAX(p2), MIN(p3), MAX(p3), MIN(p4), MAX(p4) "
-            "FROM samples WHERE cook_id = ?", (cook_id,)).fetchone()
+            "FROM samples WHERE cook_id = ?", (cook_id,)).fetchone())
+        for buffered in self._buffer:  # include unflushed samples without forcing a write
+            if buffered[0] != cook_id:
+                continue
+            for i, value in enumerate(buffered[2:6]):
+                if value is not None:
+                    row[2 * i] = value if row[2 * i] is None else min(row[2 * i], value)
+                    row[2 * i + 1] = value if row[2 * i + 1] is None else max(row[2 * i + 1], value)
         end = cook["ended_at"] if cook["ended_at"] is not None else now
         reached: list[dict[str, Any]] = []
         seen: set[int] = set()

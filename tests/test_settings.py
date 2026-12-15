@@ -50,3 +50,15 @@ def test_describe_shape():
     assert set(d) == {"values", "defaults", "limits", "changed"}
     assert d["limits"]["heads_up_minutes"] == [0, 120]
     assert set(d["values"]) == set(d["defaults"]) == set(d["limits"])
+
+
+def test_setting_back_to_the_default_is_not_marked_changed():
+    s = Settings(Config(), Store(":memory:"))
+    s.update({"drop_c": 9})
+    s.update({"drop_c": 5})
+    assert s.describe()["changed"] == []
+
+
+def test_window_minimum_is_twice_the_minimum_data():
+    with pytest.raises(ValueError):
+        Settings(Config(), Store(":memory:")).update({"trend_window_minutes": 6})

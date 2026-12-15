@@ -351,8 +351,9 @@ def test_resaving_same_values_does_not_rearm():
 
 # --- heads-up and drop alerts ---------------------------------------------------
 
-def info(value, eta=None, rate=0.5, drop_peak=None):
-    return {"value": value, "eta_seconds": eta, "rate": rate, "drop_peak": drop_peak if drop_peak is not None else value}
+def info(value, eta=None, rate=0.5, drop_peak=None, recent=None):
+    return {"value": value, "eta_seconds": eta, "rate": rate, "recent_rate": rate if recent is None else recent,
+            "drop_peak": drop_peak if drop_peak is not None else value}
 
 
 def trends(probe, item):
@@ -483,3 +484,13 @@ def test_event_tags_for_history():
     assert r.event == ""  # reminders are not history events
     [lost] = e.tick(500, cook_active=True, lost_contact=True)
     assert lost.event == "lost_contact"
+
+
+def test_no_heads_up_when_not_rising_right_now():
+    # Review S2: a stall after a fast rise keeps the 20-min estimate short.
+    e = engine()
+    e.configure(2, "target", 70)
+    assert e.on_trends(0, trends(2, info(66.0, eta=300, rate=1.5, recent=0.0)), True) == []
+    unknown = {**info(66.0, eta=300, rate=1.5), "recent_rate": None}  # too little recent data
+    assert e.on_trends(1, trends(2, unknown), True) == []
+    assert len(e.on_trends(2, trends(2, info(66.0, eta=300, rate=1.5, recent=0.4)), True)) == 1

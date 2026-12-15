@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import tomllib
 from dataclasses import dataclass, field, fields
@@ -187,8 +188,16 @@ def parse(data: dict[str, Any]) -> Config:
         raise ConfigError("[healthchecks] ping_url must contain the check UUID to allow pausing")
     if cfg.storage.sample_seconds < 1 or cfg.storage.flush_seconds < 1:
         raise ConfigError("[storage] sample_seconds and flush_seconds must be >= 1")
-    if cfg.alerts.repeat_minutes <= 0 or cfg.alerts.max_repeats < 0:
+    a = cfg.alerts
+    if a.repeat_minutes <= 0 or a.max_repeats < 0:
         raise ConfigError("[alerts] repeat_minutes must be > 0 and max_repeats >= 0")
+    if a.drop_c <= 0 or a.drop_minutes <= 0 or a.drop_grace_seconds < 0 or a.pit_grace_seconds < 0:
+        raise ConfigError("[alerts] drop_c and drop_minutes must be > 0; grace seconds >= 0")
+    if a.trend_min_minutes <= 0 or a.trend_window_minutes < a.trend_min_minutes * 2 or a.heads_up_minutes < 0:
+        raise ConfigError("[alerts] trend_min_minutes must be > 0, trend_window_minutes at least twice it, "
+                          "heads_up_minutes >= 0")
+    if any(not math.isfinite(getattr(a, f.name)) for f in fields(a) if isinstance(getattr(a, f.name), float)):
+        raise ConfigError("[alerts] values must be finite numbers")
     return cfg
 
 

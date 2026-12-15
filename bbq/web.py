@@ -19,7 +19,7 @@ from aiohttp import web
 
 from . import PROBE_COUNT
 from .alerts import validate, validate_drop
-from .gateway import Gateway, RateLimited
+from .gateway import Conflict, Gateway, RateLimited
 
 log = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ async def cook_update(request: web.Request) -> web.Response:
             value = data[key]
             if value is not None and not isinstance(value, str):
                 return _error(f"{key} must be text or null")
-            value = (value or "").strip()
+            value = " ".join((value or "").split()) if key == "name" else (value or "").strip()
             if len(value) > limit:
                 return _error(f"{key} must be at most {limit} characters")
             fields[key] = value or None
@@ -207,6 +207,38 @@ async def cook_delete(request: web.Request) -> web.Response:
     try:
         gw.store.delete_cook(cook_id)
     except ValueError as exc:
+        return _error(str(exc), status=409)
+    return web.json_response({"ok": True})
+
+
+async def add_device(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    data = await _body(request)
+    try:
+        device = gw.register(data.get("address"), data.get("name"))
+    except ValueError as exc:
+        return _error(str(exc))
+    return web.json_response({"ok": True, "device": {"id": device.id, "name": device.name,
+                                                     "address": device.address}})
+
+
+async def update_device(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    device = _device(request)
+    data = await _body(request)
+    try:
+        gw.rename_device(device.id, data.get("name"))
+    except ValueError as exc:
+        return _error(str(exc))
+    return web.json_response({"ok": True})
+
+
+async def remove_device(request: web.Request) -> web.Response:
+    gw = request.app[GATEWAY]
+    device = _device(request)
+    try:
+        gw.unregister(device.id)
+    except Conflict as exc:
         return _error(str(exc), status=409)
     return web.json_response({"ok": True})
 
@@ -279,7 +311,11 @@ async def set_probe(request: web.Request) -> web.Response:
                 raise ValueError("drop must be an object with enabled, c and/or minutes")
             if raw.get("enabled") is not None and not isinstance(raw.get("enabled"), bool):
                 raise ValueError("drop enabled must be true, false or null")
-            drop = (raw.get("enabled"), _number(raw, "c"), _number(raw, "minutes"))
+            # Only the fields sent change; null resets a field to the default.
+            current = gw.alerts.probes[probe - 1]
+            drop = (raw["enabled"] if "enabled" in raw else current.drop_enabled,
+                    _number(raw, "c") if "c" in raw else current.drop_c,
+                    _number(raw, "minutes") if "minutes" in raw else current.drop_minutes)
             validate_drop(*drop)
         alert = None
         if "mode" in data:
@@ -421,6 +457,9 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     r.add_post("/api/settings", set_settings)
     r.add_get("/api/cooks/{cook}/samples", samples)
     r.add_get("/api/cooks/{cook}/csv", cook_csv)
+    r.add_post("/api/devices", add_device)
+    r.add_post("/api/devices/{device}", update_device)
+    r.add_delete("/api/devices/{device}", remove_device)
     r.add_post("/api/devices/{device}/probes/{probe}", set_probe)
     r.add_post("/api/devices/{device}/probes/{probe}/preset", apply_preset)
     r.add_get("/api/presets", list_presets)

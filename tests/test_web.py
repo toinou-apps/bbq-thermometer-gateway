@@ -259,7 +259,10 @@ async def test_probe_drop_settings(client):
     resp = await client.post(base, json={"drop": {"enabled": False}}, headers=H)
     assert resp.status == 200
     p = (await (await client.get("/api/state")).json())["devices"][0]["probes"][0]
-    assert p["drop"]["enabled"] is False and p["drop"]["c"] == 5.0  # others back to defaults
+    assert p["drop"]["enabled"] is False and p["drop"]["c"] == 12.0  # only the field sent changes
+    resp = await client.post(base, json={"drop": {"enabled": None, "c": None, "minutes": None}}, headers=H)
+    p = (await (await client.get("/api/state")).json())["devices"][0]["probes"][0]
+    assert p["drop"] == {"enabled": True, "c": 5.0, "minutes": 10.0, "custom": False, "alerted": False}
     for bad in ({"drop": {"c": 0.2}}, {"drop": {"enabled": "yes"}}, {"drop": 5}, {"drop": {"colour": 1}},
                 {"drop": {"minutes": 1e999}}):
         resp = await client.post(base, json=bad, headers=H)

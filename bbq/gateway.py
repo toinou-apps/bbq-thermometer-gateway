@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -28,6 +29,14 @@ MAX_UNKNOWN = 10
 
 class RateLimited(Exception):
     pass
+
+
+class Conflict(Exception):
+    """A request that cannot be done in the current state (HTTP 409)."""
+
+
+MAX_DEVICES = 8
+_ADDRESS = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}|[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}")
 
 
 class Gateway:
@@ -61,16 +70,27 @@ class Gateway:
         # has either started or failed.
         self.radio: dict[str, Any] = {"ok": None, "error": None}
 
-        locked = store.get_setting("locked_address")
-        # With named thermometers only those are used; without, the first one
-        # heard is adopted (and remembered), as in single-thermometer setups.
-        self.auto_lock = not cfg.devices
-        if cfg.devices:
-            multi = len(cfg.devices) > 1
-            for dc in cfg.devices:
-                self._add(dc.name, dc.address, multi=multi, legacy=dc.address == locked)
-        elif locked:
-            self._add("Thermometer", locked, multi=False, legacy=True)
+        # Registered thermometers: those in config.toml plus those added on
+        # the page. Only registered ones are used; others nearby are listed
+        # in self.unknown. With nothing registered at all, the first one heard
+        # is adopted (and registered).
+        self._locked = store.get_setting("locked_address")
+        page = store.get_setting("devices")
+        if page is None:
+            # Before page registration existed, an auto-locked thermometer was
+            # remembered as locked_address: it becomes a registered one.
+            page = [] if cfg.devices or not self._locked else [{"address": self._locked, "name": "Thermometer"}]
+            store.set_setting("devices", page)
+        self._page_devices: list[dict[str, str]] = [d for d in page if isinstance(d, dict) and d.get("address")]
+        self._renamed: dict[str, str] = store.get_setting("device_names") or {}
+        self._sources: dict[str, str] = {}
+        for dc in cfg.devices:
+            self._add(dc.name, dc.address, source="config")
+        for item in self._page_devices:
+            if item["address"].upper() not in self._by_address:
+                self._add(item.get("name") or "Thermometer", item["address"], source="page")
+        self._relabel()
+        self._end_orphan_cooks()
 
         self._last_flush = clock()
         self._last_purge = float("-inf")
@@ -78,15 +98,102 @@ class Gateway:
         self._tasks: set[asyncio.Task] = set()
         self._ticker: asyncio.Task | None = None
 
-    def _add(self, name: str, address: str, *, multi: bool, legacy: bool) -> Device:
+    @property
+    def auto_lock(self) -> bool:
+        return not self.devices
+
+    def _add(self, name: str, address: str, *, source: str) -> Device:
+        address = address.upper()
+        legacy = address == (self._locked or "").upper()
         if legacy:
             # Cooks recorded before multi-thermometer support belong to it.
-            self.store.adopt_cooks(address.upper())
-        device = Device(self.cfg, self.store, name=name, address=address, multi=multi, legacy=legacy,
+            self.store.adopt_cooks(address)
+        name = self._renamed.get(address, name)
+        device = Device(self.cfg, self.store, name=name, address=address, multi=False, legacy=legacy,
                         clock=self.clock, wall=self.wall, notify=self._notify, cook_changed=self._cook_changed)
         self.devices[device.id] = device
         self._by_address[device.address] = device
+        self._sources[device.id] = source
         return device
+
+    def _relabel(self) -> None:
+        """Notification titles name the thermometer only when there are several."""
+        multi = len(self.devices) > 1
+        for device in self.devices.values():
+            device.alerts.label = device.name if multi else ""
+
+    def _end_orphan_cooks(self) -> None:
+        """A cook left running by a thermometer that is no longer registered."""
+        while True:
+            cook = next((c for c in self.store.list_cooks(limit=1000)
+                         if c["ended_at"] is None and self.device_by_address(c.get("device")) is None), None)
+            if cook is None:
+                return
+            log.info("ending cook %s: its thermometer is no longer registered", cook["id"])
+            self.store.end_cook(cook["id"], self.wall(), "removed")
+
+    def _save_page_devices(self) -> None:
+        self.store.set_setting("devices", self._page_devices)
+
+    def _check_name(self, name: Any, ignore: str | None = None) -> str:
+        if not isinstance(name, str):
+            raise ValueError("name must be text")
+        name = " ".join(name.split())
+        if not 1 <= len(name) <= 24:
+            raise ValueError("name must be 1 to 24 characters")
+        for device in self.devices.values():
+            if device.id != ignore and device.name.casefold() == name.casefold():
+                raise ValueError(f'a thermometer called "{device.name}" already exists')
+        return name
+
+    # registration ----------------------------------------------------------
+
+    def register(self, address: Any, name: Any) -> Device:
+        if not isinstance(address, str) or not _ADDRESS.fullmatch(address.strip().upper()):
+            raise ValueError("address must look like AA:BB:CC:DD:EE:FF")
+        address = address.strip().upper()
+        if address in self._by_address:
+            raise ValueError(f"{address} is already registered as {self._by_address[address].name}")
+        if len(self.devices) >= MAX_DEVICES:
+            raise ValueError(f"at most {MAX_DEVICES} thermometers")
+        name = self._check_name(name)
+        self._page_devices.append({"address": address, "name": name})
+        self._save_page_devices()
+        self._renamed.pop(address, None)
+        self.store.set_setting("device_names", self._renamed)
+        self.unknown.pop(address, None)
+        device = self._add(name, address, source="page")
+        self._relabel()
+        log.info("registered thermometer %s as %s", address, name)
+        return device
+
+    def rename_device(self, device_id: str, name: Any) -> None:
+        device = self.device(device_id)
+        device.name = self._check_name(name, ignore=device_id)
+        self._renamed[device.address] = device.name
+        self.store.set_setting("device_names", self._renamed)
+        for item in self._page_devices:
+            if item["address"].upper() == device.address:
+                item["name"] = device.name
+        self._save_page_devices()
+        self._relabel()
+
+    def unregister(self, device_id: str) -> None:
+        device = self.device(device_id)
+        if self._sources.get(device_id) == "config":
+            raise Conflict(f"{device.name} is listed in config.toml: remove it there")
+        if device.tracker.active:
+            raise Conflict(f"End the cook on {device.name} first")
+        self._page_devices = [d for d in self._page_devices if d["address"].upper() != device.address]
+        self._save_page_devices()
+        # Keep the name so its past cooks are still labelled.
+        self._renamed[device.address] = device.name
+        self.store.set_setting("device_names", self._renamed)
+        del self.devices[device_id]
+        del self._by_address[device.address]
+        self._sources.pop(device_id, None)
+        self._relabel()
+        log.info("removed thermometer %s (%s)", device.address, device.name)
 
     def device(self, device_id: str) -> Device:
         return self.devices[device_id]  # KeyError -> 404 in the web layer
@@ -149,14 +256,16 @@ class Gateway:
     def _on_frame(self, address: str, frame: Frame, rssi: int | None) -> None:
         device = self._by_address.get(address)
         if device is None:
-            if self.auto_lock and not self.devices:
-                self.store.set_setting("locked_address", address)
-                log.info("locked onto thermometer %s", address)
-                device = self._add("Thermometer", address, multi=False, legacy=True)
+            if self.auto_lock:
+                log.info("nothing registered: adopting thermometer %s", address)
+                self._page_devices.append({"address": address, "name": "Thermometer"})
+                self._save_page_devices()
+                device = self._add("Thermometer", address, source="page")
+                self._relabel()
             else:
                 if address in self.unknown or len(self.unknown) < MAX_UNKNOWN:
                     if address not in self.unknown:
-                        log.info("ignoring IBT-4XS %s: not in [[thermometers]]", address)
+                        log.info("ignoring IBT-4XS %s: not registered", address)
                     self.unknown[address] = (self.clock(), rssi)
                 return
         device.on_frame(frame, rssi)
@@ -219,11 +328,12 @@ class Gateway:
         address = cook.get("device")
         device = self.device_by_address(address)
         names = cook.get("probe_names") or (device.names if device else list(self.cfg.probe_names))
+        fallback = self._renamed.get((address or "").upper()) or address or "Thermometer"
         return {
             "id": cook["id"], "started_at": cook["started_at"], "ended_at": cook["ended_at"],
             "end_reason": cook["end_reason"], "name": cook.get("name"), "notes": cook.get("notes"),
             "device_id": device.id if device else (device_id(address) if address else None),
-            "device_name": device.name if device else (address or "Thermometer"),
+            "device_name": device.name if device else fallback,
             "probe_names": names, "sample_count": cook.get("sample_count"),
             "stats": self.store.cook_stats(cook["id"], self.wall()),
         }
@@ -244,7 +354,8 @@ class Gateway:
             # True when no thermometers are named in the config: the first
             # IBT-4XS heard is adopted.
             "auto_lock": self.auto_lock,
-            "devices": [d.state() for d in self.devices.values()],
+            "devices": [{**d.state(), "source": self._sources.get(d.id, "page"),
+                         "removable": self._sources.get(d.id) != "config"} for d in self.devices.values()],
             "unknown_devices": [
                 {"address": address, "rssi": rssi, "seen_ago": now - seen}
                 for address, (seen, rssi) in sorted(self.unknown.items())

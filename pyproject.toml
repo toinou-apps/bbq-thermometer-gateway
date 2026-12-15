@@ -32,3 +32,4 @@ bbq = ["static/*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = ["allow_swallowed_errors: the test causes an error the service logs and survives on purpose"]

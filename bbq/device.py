@@ -153,6 +153,8 @@ class Device:
         if self.cook_id is not None and slot != self._last_sample_slot:
             self._last_sample_slot = slot
             self.store.add_sample(wall, self.cook_id, frame.probes, rssi)
+            if self.history and wall < self.history[-1][0]:
+                self.history.clear()  # the clock stepped back: older times are now meaningless
             self.history.append((wall, frame.probes))
             keep = wall - self._history_seconds()
             while self.history and self.history[0][0] < keep:
@@ -192,16 +194,21 @@ class Device:
                 continue
             state = self.alerts.probes[i]
             window = series(self.history, i, since=wall - a.trend_window_minutes * 60)
-            rate = rate_per_minute(window, a.trend_min_minutes * 60)
+            # One sample interval of slack: a 5-min window rarely spans a full 300.0 s.
+            min_span = max(0.0, a.trend_min_minutes * 60 - self.cfg.storage.sample_seconds)
+            rate = rate_per_minute(window, min_span)
+            recent = rate_per_minute(series(self.history, i, since=wall - a.trend_min_minutes * 60),
+                                     max(0.0, a.trend_min_minutes * 60 / 2))
             eta = None
             if state.mode == "target" and not state.reached and state.target is not None:
                 eta = eta_seconds(value, state.target, rate)
             rule = self.alerts.drop_rule(i + 1)
-            recent = series(self.history, i, since=wall - rule["minutes"] * 60)
-            top = peak(recent)
+            drop_window = series(self.history, i, since=wall - rule["minutes"] * 60)
+            top = peak(drop_window)
             out.append({
                 "value": value,
                 "rate": rate,
+                "recent_rate": recent,
                 "eta_seconds": eta,
                 "basis_minutes": (window[-1][0] - window[0][0]) / 60 if len(window) > 1 else 0.0,
                 "drop_peak": max(top, value) if top is not None else value,
