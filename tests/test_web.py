@@ -308,3 +308,12 @@ async def test_csv_uses_the_probe_names_of_that_cook(client):
     d.set_name(2, "Chicken")  # renamed for a later cook
     text = await (await client.get(f"/api/cooks/{cook}/csv")).text()
     assert text.splitlines()[0] == "time_utc,Probe 1 (C),Brisket (C),Probe 3 (C),Probe 4 (C),rssi_dbm"
+
+
+async def test_page_files_are_revalidated(client):
+    # So a phone picks up new page scripts after an update.
+    resp = await client.get("/static/app.js")
+    assert resp.status == 200 and resp.headers["Cache-Control"] == "no-cache"
+    etag_or_date = resp.headers.get("ETag") or resp.headers.get("Last-Modified")
+    assert etag_or_date
+    assert (await client.get("/")).headers["Cache-Control"] == "no-cache"

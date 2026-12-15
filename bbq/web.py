@@ -434,6 +434,13 @@ async def test_notification(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def _revalidate_static(request: web.Request, response: web.StreamResponse) -> None:
+    # After an update the phone must not keep running old page scripts: make
+    # the browser check (cheap 304 if unchanged) instead of trusting its cache.
+    if request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+
+
 async def _stop_streams(app: web.Application) -> None:
     app[SSE_STOP].set()
 
@@ -444,6 +451,7 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     app[ALLOWED_HOSTS] = allowed_hosts(gateway.cfg.web.public_url, gateway.cfg.web.allowed_hosts, hostname)
     app[SSE_STOP] = asyncio.Event()
     app.on_shutdown.append(_stop_streams)
+    app.on_response_prepare.append(_revalidate_static)
     r = app.router
     r.add_get("/", index)
     r.add_get("/healthz", healthz)

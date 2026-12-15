@@ -4,9 +4,9 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#e6e9e8",
-  "theme_color": "#e6e9e8",
+  "orientation": "any",
+  "background_color": "#eef0f3",
+  "theme_color": "#ffffff",
   "description": "Live BBQ probe temperatures and alerts from the Raspberry Pi gateway",
   "icons": [
     { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml" },
