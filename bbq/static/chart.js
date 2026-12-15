@@ -43,9 +43,11 @@
   function draw(box, m) {
     box.textContent = '';
     var W = Math.floor(box.clientWidth), H = Math.floor(box.clientHeight);
-    if (W < 80 || H < 80 || !m || !m.rows || !m.rows.length) return null;
+    if (W < 80 || H < 60 || !m || !m.rows || !m.rows.length) return null;
 
-    var mg = { l: 38, r: 10, t: 16, b: 26 };
+    // Everything scales with the page's text size, so the chart stays readable on a TV-sized screen.
+    var k = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+    var mg = { l: 38 * k, r: 10 * k, t: 16 * k, b: 26 * k };
     var pw = W - mg.l - mg.r, ph = H - mg.t - mg.b;
     var rows = m.rows, t0 = m.t0, t1 = m.t1;
     var visible = m.visible || [], focus = m.focus;
@@ -62,7 +64,7 @@
     var g = m.guide;
     if (g && g.kind === 'target') keep.push(g.v);
     if (g && g.kind === 'range') { if (B.isNum(g.low)) keep.push(g.low); if (B.isNum(g.high)) keep.push(g.high); }
-    var dom = B.chartDomain(vals, keep, { maxTicks: Math.max(3, Math.floor(ph / 46)) });
+    var dom = B.chartDomain(vals, keep, { maxTicks: Math.max(2, Math.floor(ph / (46 * k))) });
     var sx = function (t) { return mg.l + (t - t0) / (t1 - t0) * pw; };
     var sy = function (v) { return mg.t + (1 - (v - dom.min) / (dom.max - dom.min)) * ph; };
     var bottom = mg.t + ph, right = mg.l + pw;
@@ -71,7 +73,7 @@
     if (focus) root.setAttribute('class', 'p' + focus);
     var defs = svg('defs', {});
     var clip = svg('clipPath', { id: id + '-clip' });
-    clip.appendChild(svg('rect', { x: mg.l, y: mg.t - 4, width: pw, height: ph + 8 }));
+    clip.appendChild(svg('rect', { x: mg.l, y: mg.t - 4 * k, width: pw, height: ph + 8 * k }));
     defs.appendChild(clip);
     var grad = svg('linearGradient', { id: id + '-fill', x1: 0, y1: 0, x2: 0, y2: 1 });
     grad.appendChild(svg('stop', { offset: '0', 'class': 'area-top' }));
@@ -91,13 +93,13 @@
     dom.ticks.forEach(function (v) {
       var y = sy(v).toFixed(1);
       root.appendChild(svg('line', { 'class': 'grid', x1: mg.l, x2: right, y1: y, y2: y }));
-      root.appendChild(svg('text', { 'class': 'axis', x: mg.l - 7, y: +y + 4, 'text-anchor': 'end' }, String(Math.round(v * 10) / 10)));
+      root.appendChild(svg('text', { 'class': 'axis', x: mg.l - 7 * k, y: +y + 4 * k, 'text-anchor': 'end' }, String(Math.round(v * 10) / 10)));
     });
-    B.timeTicks(t0, t1, Math.max(2, Math.floor(pw / 78))).forEach(function (t) {
+    B.timeTicks(t0, t1, Math.max(2, Math.floor(pw / (78 * k)))).forEach(function (t) {
       var x = sx(t);
-      if (x < mg.l + 14 || x > right - 14) return;
-      root.appendChild(svg('line', { 'class': 'tick', x1: x.toFixed(1), x2: x.toFixed(1), y1: bottom, y2: bottom + 4 }));
-      root.appendChild(svg('text', { 'class': 'axis', x: x.toFixed(1), y: H - 6, 'text-anchor': 'middle' }, B.fmtClock(t)));
+      if (x < mg.l + 14 * k || x > right - 14 * k) return;
+      root.appendChild(svg('line', { 'class': 'tick', x1: x.toFixed(1), x2: x.toFixed(1), y1: bottom, y2: bottom + 4 * k }));
+      root.appendChild(svg('text', { 'class': 'axis', x: x.toFixed(1), y: H - 6 * k, 'text-anchor': 'middle' }, B.fmtClock(t)));
     });
     root.appendChild(svg('line', { 'class': 'baseline', x1: mg.l, x2: right, y1: bottom, y2: bottom }));
 
@@ -135,14 +137,14 @@
     if (proj) {
       plot.appendChild(svg('line', { 'class': 'projection', x1: sx(last[0]).toFixed(1), y1: sy(last[1]).toFixed(1),
         x2: sx(proj.t).toFixed(1), y2: sy(proj.v).toFixed(1) }));
-      if (proj.t <= t1) plot.appendChild(svg('circle', { 'class': 'projection-end', cx: sx(proj.t).toFixed(1), cy: sy(proj.v).toFixed(1), r: 5 }));
+      if (proj.t <= t1) plot.appendChild(svg('circle', { 'class': 'projection-end', cx: sx(proj.t).toFixed(1), cy: sy(proj.v).toFixed(1), r: 5 * k }));
     }
 
     (m.events || []).forEach(function (ev) {
       if (!B.isNum(ev.ts) || ev.ts < t0 || ev.ts > t1) return;
       var x = sx(ev.ts);
       var mark = svg('path', { 'class': 'event event-' + (ev.tone || 'info'),
-        d: 'M' + x.toFixed(1) + ' ' + (bottom - 9) + 'l5 5-5 5-5-5z' });
+        d: 'M' + x.toFixed(1) + ' ' + (bottom - 9 * k) + 'l' + [5 * k, 5 * k, -5 * k, 5 * k, -5 * k, -5 * k].join(' ') + 'z' });
       mark.appendChild(svg('title', {}, ev.title || ''));
       root.appendChild(mark);
     });
@@ -155,14 +157,14 @@
       root.appendChild(grp);
       var w = 0;
       try { w = t.getComputedTextLength(); } catch (e) { /* not rendered */ }
-      if (!w) w = text.length * 7;
-      var bw = w + 18, bh = 22;
+      if (!w) w = text.length * 7 * k;
+      var bw = w + 18 * k, bh = 22 * k;
       var left = anchor === 'end' ? x - bw : anchor === 'middle' ? x - bw / 2 : x;
       left = Math.max(mg.l + 2, Math.min(right - bw - 1, left));
-      y = Math.max(mg.t + bh / 2 - 6, Math.min(bottom - bh / 2 - 2, y));
+      y = Math.max(mg.t + bh / 2 - 6 * k, Math.min(bottom - bh / 2 - 2, y));
       grp.insertBefore(svg('rect', { x: left.toFixed(1), y: (y - bh / 2).toFixed(1), width: bw.toFixed(1), height: bh, rx: bh / 2 }), t);
-      t.setAttribute('x', (left + 9).toFixed(1));
-      t.setAttribute('y', (y + 4.2).toFixed(1));
+      t.setAttribute('x', (left + 9 * k).toFixed(1));
+      t.setAttribute('y', (y + 4.2 * k).toFixed(1));
       return { node: grp, left: left, right: left + bw, top: y - bh / 2, bottom: y + bh / 2 };
     }
     function place(tries, others) {
@@ -178,22 +180,22 @@
     if (g && g.kind === 'target' && g.label) placed.push(pill(right, sy(g.v), g.label, 'pill-target', 'end'));
     if (last && m.valueLabel !== false) {
       var dx = sx(last[0]), dy = sy(last[1]);
-      root.appendChild(svg('circle', { 'class': 'now-dot', cx: dx.toFixed(1), cy: dy.toFixed(1), r: 5.5 }));
+      root.appendChild(svg('circle', { 'class': 'now-dot', cx: dx.toFixed(1), cy: dy.toFixed(1), r: 5.5 * k }));
       var text = B.fmtTemp(last[1]) + '°C';
-      var vp = place([[dx, dy - 22, text, 'pill-value', 'middle'], [dx, dy + 22, text, 'pill-value', 'middle'],
-        [dx - 12, dy, text, 'pill-value', 'end'], [dx - 12, dy + 26, text, 'pill-value', 'end']], placed);
+      var vp = place([[dx, dy - 22 * k, text, 'pill-value', 'middle'], [dx, dy + 22 * k, text, 'pill-value', 'middle'],
+        [dx - 12 * k, dy, text, 'pill-value', 'end'], [dx - 12 * k, dy + 26 * k, text, 'pill-value', 'end']], placed);
       if (vp) placed.push(vp);
     }
     if (proj && proj.label) {
       var ex, ey, tries;
       if (proj.t <= t1) {
         ex = sx(proj.t); ey = sy(proj.v);
-        tries = [[ex, ey + 26, proj.label, 'pill-ready', 'middle'], [ex - 12, ey + 26, proj.label, 'pill-ready', 'end']];
+        tries = [[ex, ey + 26 * k, proj.label, 'pill-ready', 'middle'], [ex - 12 * k, ey + 26 * k, proj.label, 'pill-ready', 'end']];
       } else {
         // The estimate is beyond the right edge: label the line where it leaves the plot.
         var f = (t1 - last[0]) / (proj.t - last[0]);
         ex = right; ey = sy(last[1] + (proj.v - last[1]) * f);
-        tries = [[ex, ey + 20, proj.label, 'pill-ready', 'end'], [ex, ey - 20, proj.label, 'pill-ready', 'end']];
+        tries = [[ex, ey + 20 * k, proj.label, 'pill-ready', 'end'], [ex, ey - 20 * k, proj.label, 'pill-ready', 'end']];
       }
       var rp = place(tries, placed);
       if (rp) placed.push(rp);
@@ -202,9 +204,9 @@
     var cursor = svg('line', { 'class': 'cursor', x1: 0, x2: 0, y1: mg.t, y2: bottom, visibility: 'hidden' });
     root.appendChild(cursor);
     var dots = {};
-    visible.forEach(function (k) {
-      dots[k] = svg('circle', { 'class': 'cursor-dot p' + k, r: 4.5, cx: 0, cy: 0, visibility: 'hidden' });
-      root.appendChild(dots[k]);
+    visible.forEach(function (n) {
+      dots[n] = svg('circle', { 'class': 'cursor-dot p' + n, r: 4.5 * k, cx: 0, cy: 0, visibility: 'hidden' });
+      root.appendChild(dots[n]);
     });
 
     return { rows: rows, sx: sx, sy: sy, t0: t0, t1: t1, mg: mg, pw: pw, W: W, H: H, svg: root, cursor: cursor, dots: dots,
@@ -337,6 +339,9 @@
     var row = rows[hint ? rows.length - 1 : idx];
     if (!row) return;
     var text = (hint ? 'Latest ' : 'At ') + B.fmtClock(row[0]);
+    // Where the key is not on screen (the compact chart on a phone), the readout still names the main probe.
+    var f = model.focus;
+    if (!hint && f && B.isNum(row[f])) text += ', ' + model.names[f] + ' ' + B.fmtTemp(row[f]) + '\u00b0';
     if (o.readout.textContent !== text) o.readout.textContent = text;
     for (var n in this.vals) {
       var v = row[n];

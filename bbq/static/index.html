@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-view="cook">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,7 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-180.png">
   <!-- ?v=N: bump when these files change, so a phone never mixes a cached script with a newer page. -->
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body data-view="cook">
   <!-- Icon sprite: drawn for this page, no external files. Stroke icons take their colour from the text. -->
@@ -60,6 +60,8 @@
     <symbol id="i-rise" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
     <symbol id="i-fall" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3.500H3.500V8M20.500 8V3.500H16M3.500 16v4.500H8M16 20.500h4.500V16"/></symbol>
+    <symbol id="i-compress" viewBox="0 0 24 24"><path d="M3.500 8H8V3.500M16 3.500V8h4.500M8 20.500V16H3.500M20.500 16H16v4.500"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.500h12l-2.500 4 2.500 4H5"/></symbol>
   </svg>
 
@@ -78,6 +80,11 @@
         <a class="nav-link" href="#/history" data-nav="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>History</span></a>
         <a class="nav-link" href="#/settings" data-nav="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
       </nav>
+      <div class="top-tools">
+      <button id="fs-btn" class="conn-item fs-btn" type="button" aria-label="Full screen" title="Full screen" hidden>
+        <svg class="icon" aria-hidden="true"><use id="fs-icon" href="#i-expand"/></svg>
+        <span id="fs-text" class="conn-text">Full screen</span>
+      </button>
       <a id="conn" class="conn" href="#/settings/connection" aria-label="Connection">
         <span id="conn-bt" class="conn-item" data-level="0" data-state="wait">
           <svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg>
@@ -93,6 +100,7 @@
           <span id="conn-pi-text" class="conn-text">Connecting</span>
         </span>
       </a>
+      </div>
     </div>
   </header>
 
@@ -142,8 +150,8 @@
                 <svg class="icon" aria-hidden="true"><use id="hero-rate-icon" href="#i-rise"/></svg>
                 <span id="hero-rate-text"></span>
               </p>
-              <p id="hero-note" class="hero-note" hidden></p>
             </div>
+            <p id="hero-note" class="hero-note" hidden></p>
             <div id="hero-tiles" class="tiles"></div>
           </div>
           <div id="hero-progress" class="progress" hidden>
@@ -177,8 +185,8 @@
                 <button type="button" class="seg-btn" data-span="0" aria-pressed="true">All</button>
               </div>
               <a id="chart-csv" class="btn btn-quiet btn-sm" hidden><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>CSV</span></a>
-              <button id="chart-expand" type="button" class="btn btn-quiet btn-sm btn-icon" aria-pressed="false" aria-label="Taller chart">
-                <svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg>
+              <button id="chart-expand" type="button" class="btn btn-quiet btn-sm btn-icon" aria-expanded="false" aria-label="Open the chart with its time span, key and CSV">
+                <svg class="icon" aria-hidden="true"><use id="chart-expand-icon" href="#i-expand"/></svg>
               </button>
             </div>
           </div>
@@ -193,18 +201,13 @@
         <div class="cook-side">
           <section id="cook-block" class="card cook-card" aria-labelledby="cook-title">
             <h3 class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span id="cook-title">Cook</span></h3>
+            <a id="past-link" class="past-link" href="#/history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Past cooks</span></a>
             <p id="cook-text" class="cook-text"></p>
-            <p id="cook-hint" class="sub"></p>
-            <button id="btn-start" class="btn btn-primary btn-block" type="button" hidden>Start cook</button>
-            <button id="btn-end" class="btn btn-danger-outline btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span>End cook…</span></button>
-          </section>
-
-          <section class="card past-card" aria-labelledby="hist-title">
-            <div class="card-head">
-              <h3 id="hist-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Past cooks</span></h3>
-              <a class="btn btn-quiet btn-sm" href="#/history">All cooks</a>
+            <p id="cook-hint" class="sub cook-hint"></p>
+            <div class="cook-actions">
+              <button id="btn-start" class="btn btn-primary btn-block" type="button" hidden>Start cook</button>
+              <button id="btn-end" class="btn btn-danger-outline btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span>End cook…</span></button>
             </div>
-            <ul id="history" class="past-list"></ul>
           </section>
         </div>
       </div>
@@ -608,12 +611,24 @@
     </form>
   </dialog>
 
+  <dialog id="fs-dialog" class="sheet" aria-labelledby="fs-title" aria-describedby="fs-body">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="fs-title">Full screen on iPhone</h2>
+      </div>
+      <p id="fs-body" class="end-text">On iPhone: Share → Add to Home Screen opens it without the browser bars. Start it from the new BBQ icon on your Home Screen and the page fills the screen.</p>
+      <div class="sheet-actions sheet-actions-single">
+        <button id="fs-ok" type="button" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="announce" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/static/app.js?v=3"></script>
-  <script src="/static/chart.js?v=3"></script>
-  <script src="/static/ui.js?v=3"></script>
-  <script src="/static/pages.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
+  <script src="/static/chart.js?v=4"></script>
+  <script src="/static/ui.js?v=4"></script>
+  <script src="/static/pages.js?v=4"></script>
 </body>
 </html>

@@ -29,7 +29,7 @@
   var navClick = false, scrollPos = {}, firstRoute = true;
   var pendingSection = null;
   var listeners = {};
-  var probeRows = [], heroTileSig = '', pastSig = '';
+  var probeRows = [], heroTileSig = '';
   var confirmRun = null;
 
   try { selDev = localStorage.getItem('bbq.device'); } catch (e) { /* private mode */ }
@@ -230,6 +230,9 @@
     var prev = route;
     route = B.parseRoute(location.hash);
     document.body.setAttribute('data-view', route.view);
+    document.documentElement.setAttribute('data-view', route.view);
+    if (route.view !== 'cook') setChartFull(false);
+    renderFsButton();
     VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== route.view; });
     each(document.querySelectorAll('[data-nav]'), function (a) {
       if (a.getAttribute('data-nav') === route.view) a.setAttribute('aria-current', 'page');
@@ -272,7 +275,6 @@
       renderHero(d, alerts);
       renderProbes(d, alerts);
       renderCook(d);
-      renderPast();
       renderChartIfChanged();
     }
     renderPresetsIfChanged();
@@ -392,6 +394,9 @@
         var text = el('div', 'alert-text');
         text.appendChild(el('p', 'alert-title', a.title));
         text.appendChild(el('p', 'alert-detail', a.detail));
+        // Cards are kept to a line or two; a tap on the text opens it in full.
+        text.setAttribute('title', a.detail);
+        text.addEventListener('click', function () { item.classList.toggle('is-open'); });
         item.appendChild(text);
         if (a.actions.length) {
           var row = el('div', 'alert-actions');
@@ -422,7 +427,7 @@
       // Same alerts: only refresh their detail lines (countdowns, temperatures).
       alerts.forEach(function (a, i) {
         var d = box.children[i] && box.children[i].querySelector('.alert-detail');
-        if (d) setText(d, a.detail);
+        if (d) { setText(d, a.detail); setAttr(d.parentNode, 'title', a.detail); }
       });
     }
   }
@@ -545,7 +550,7 @@
       if (r && r.state !== 'reached') {
         if (stale) out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: '\u2013', sub: 'No live reading', wide: true });
         else if (r.state === 'eta') {
-          out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: r.clock, sub: r.inText, flag: 'est.', flagTitle: r.basis, wide: true });
+          out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: r.clock, sub: r.inText, flag: 'est.', flagTitle: r.basis, wide: true, cls: 'tile-minor' });
         } else if (r.state === 'flat') out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: 'Not rising', sub: '', wide: true, cls: 'tile-soft' });
         else out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: '\u2013', sub: r.text, wide: true });
       }
@@ -571,7 +576,8 @@
     var stale = !conn.online || !(d.link && d.link.up);
     var plugged = isNum(p.value);
     var st = B.probeStatus(p);
-    var cls = 'card hero p' + n + (stale && plugged ? ' is-stale' : '') + (plugged ? '' : ' is-unplugged');
+    var specs = heroTiles(p, stale);
+    var cls = 'card hero p' + n + (stale && plugged ? ' is-stale' : '') + (plugged ? '' : ' is-unplugged') + (specs.length ? ' has-tiles' : '');
     if (hero.className !== cls) hero.className = cls;
     setAttr(hero, 'data-tone', st.tone);
     setText($('hero-socket'), String(n));
@@ -590,25 +596,32 @@
 
     var rate = p.trend ? p.trend.rate_per_min : null;
     var showRate = plugged && !stale && isNum(rate) && Math.abs(rate) >= 0.05;
-    $('hero-rate').hidden = !showRate;
+    // Under the number: how fast it is moving or, for an old reading, when it was taken.
+    var note = '', since = null;
+    if (!plugged) note = 'Nothing in socket ' + n + '. Plug a probe in to see its temperature.';
+    else if (!conn.online) {
+      since = conn.lastUpdate || state.now;
+      note = 'From ' + fmtClock(since) + ', before the Pi went quiet.';
+    } else if (stale) {
+      var sil = d.link && d.link.silence_seconds;
+      since = isNum(sil) ? state.now - sil : null;
+      note = isNum(sil) ? 'From ' + fmtClock(since) + ', the last time the thermometer was heard.' : 'The thermometer hasn\u2019t been heard yet.';
+    }
+    $('hero-rate').hidden = !(showRate || since != null);
     if (showRate) {
       setText($('hero-rate-text'), B.fmtRate(rate));
       setAttr($('hero-rate-icon'), 'href', rate > 0 ? '#i-rise' : '#i-fall');
       setAttr($('hero-rate'), 'title', 'Average over the last ' + B.fmtMinutes(Math.min(p.trend.basis_minutes || 0,
         (state.rules && state.rules.trend_window_minutes) || Infinity)));
-    }
-    var note = '';
-    if (!plugged) note = 'Nothing in socket ' + n + '. Plug a probe in to see its temperature.';
-    else if (!conn.online) note = 'From ' + fmtClock(conn.lastUpdate || state.now) + ', before the Pi went quiet.';
-    else if (stale) {
-      var sil = d.link && d.link.silence_seconds;
-      note = isNum(sil) ? 'From ' + fmtClock(state.now - sil) + ', the last time the thermometer was heard.' : 'The thermometer hasn\u2019t been heard yet.';
+    } else if (since != null) {
+      setText($('hero-rate-text'), 'From ' + fmtClock(since));
+      setAttr($('hero-rate-icon'), 'href', '#i-clock');
+      setAttr($('hero-rate'), 'title', note);
     }
     $('hero-note').hidden = !note;
     setText($('hero-note'), note);
 
     // Tiles: rebuilt only when their set changes, so the numbers update in place.
-    var specs = heroTiles(p, stale);
     var box = $('hero-tiles');
     var sig = specs.map(function (s) { return s.key + ':' + s.label + ':' + (s.cls || ''); }).join('|');
     if (sig !== heroTileSig) {
@@ -743,49 +756,6 @@
           ' min, or press Start cook now.'
         : 'A cook starts by itself when a probe is plugged in. You can also start one now.');
     }
-  }
-
-  // ---------- Cook view: the two or three most recent cooks ----------
-
-  function renderPast() {
-    var ul = $('history');
-    var now = state ? state.now : Date.now() / 1000;
-    var d = curDev();
-    var src = chartSource(true);
-    var mine = cooks.filter(function (c) { return !isMulti() || !d || c.device_id == null || c.device_id === d.id; }).slice(0, 3);
-    var rows = mine.map(function (c) {
-      return {
-        id: c.id, title: B.cookTitle(c, now),
-        meta: (c.name && c.started_at ? B.fmtDay(c.started_at, now) + ', ' : '') + (isMulti() && c.device_name ? c.device_name + ', ' : '') +
-          lowerFirst(B.cookStatusText(c, now)),
-        shown: !!src && src.id === c.id
-      };
-    });
-    var sig = rows.map(function (r) { return r.id + ':' + r.shown; }).join('|') + '#' + (cooks.length ? 1 : 0);
-    if (sig !== pastSig) {
-      pastSig = sig;
-      ul.textContent = '';
-      if (!rows.length) ul.appendChild(el('li', 'empty', 'Nothing yet. Cooks show up here once they start.'));
-      rows.forEach(function (r) {
-        var li = el('li', 'hist-item');
-        var a = el('a', 'past-link');
-        a.href = '#/history/' + r.id;
-        var main = el('span', 'hist-main');
-        main.appendChild(el('span', 'hist-date'));
-        main.appendChild(el('span', 'hist-meta'));
-        a.appendChild(main);
-        if (r.shown) a.appendChild(el('span', 'pill pill-viewing', 'On the chart'));
-        a.appendChild(icon('chevron-right', 'past-chevron'));
-        li.appendChild(a);
-        ul.appendChild(li);
-      });
-    }
-    rows.forEach(function (r, i) {
-      var li = ul.children[i];
-      if (!li || !li.querySelector) return;
-      setText(li.querySelector('.hist-date'), r.title);
-      setText(li.querySelector('.hist-meta'), cap(r.meta));
-    });
   }
 
   function lowerFirst(s) { return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
@@ -1213,7 +1183,11 @@
       live.minsFor = -1;
       renderChart();
       if (state) render();
-    }, function () { live.loading = false; });
+    }, function () {
+      live.loading = false;
+      // Don't leave "Loading the chart" up until the next poll: try again shortly.
+      setTimeout(function () { if (live.cookId === id && !live.samples.length && !live.loading) loadLive(); }, 1500);
+    });
   }
 
   function pollLive() {
@@ -1231,7 +1205,7 @@
     return getJSON('/api/cooks').then(function (d) {
       cooks = (d && d.cooks) || [];
       emit('cooks', cooks);
-      if (state) { renderPast(); renderChart(); }
+      if (state) renderChart();
     }, function () { /* the offline alert covers this */ });
   }
 
@@ -1326,6 +1300,88 @@
     chartSize = [$('chart').clientWidth, $('chart').clientHeight];
   }
 
+  // On phones the chart card is a compact strip; this opens it over the whole screen, with its time span,
+  // key and CSV button, and closes it again.
+  function setChartFull(on) {
+    var card = $('chart-card'), btn = $('chart-expand');
+    if (card.classList.contains('is-full') === on) return;
+    card.classList.toggle('is-full', on);
+    document.documentElement.classList.toggle('chart-open', on);
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? 'Close the chart' : 'Open the chart with its time span, key and CSV');
+    $('chart-expand-icon').setAttribute('href', on ? '#i-close' : '#i-expand');
+    renderChart();
+  }
+
+  // ---------- Full screen and keeping the screen awake ----------
+
+  var wakeLock = null;
+
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsAvailable() {
+    var root = document.documentElement;
+    var enabled = 'fullscreenEnabled' in document ? document.fullscreenEnabled : document.webkitFullscreenEnabled;
+    return !!enabled && typeof (root.requestFullscreen || root.webkitRequestFullscreen) === 'function';
+  }
+  function isStandalone() {
+    return navigator.standalone === true ||
+      (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches));
+  }
+  // iPhone and iPad (iPadOS says it is a Mac, but a Mac has no touch screen).
+  function isIOS() {
+    return /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  // 'api': a real full-screen button. 'hint': no API (iPhone Safari), so explain Add to Home Screen. 'none': nothing to offer.
+  function fsMode() {
+    if (fsAvailable()) return 'api';
+    return isIOS() && !isStandalone() ? 'hint' : 'none';
+  }
+
+  function renderFsButton() {
+    var btn = $('fs-btn'), mode = fsMode(), on = !!fsElement();
+    document.documentElement.classList.toggle('is-fullscreen', on);
+    // Offered on the Cook view; while in full screen it stays everywhere, as the way out.
+    btn.hidden = mode === 'none' || !(route.view === 'cook' || on);
+    var label = on ? 'Exit full screen' : 'Full screen';
+    setAttr(btn, 'aria-label', label);
+    setAttr(btn, 'title', label);
+    setText($('fs-text'), label);
+    setAttr($('fs-icon'), 'href', on ? '#i-compress' : '#i-expand');
+    syncWakeLock();
+  }
+
+  function toggleFullscreen() {
+    var root = document.documentElement, mode = fsMode();
+    if (mode === 'hint') { openModal($('fs-dialog'), $('fs-btn')); $('fs-ok').focus(); return; }
+    if (mode !== 'api') return;
+    var done;
+    try {
+      if (fsElement()) done = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else done = (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+    } catch (e) { done = Promise.reject(e); }
+    if (done && done.catch) done.catch(function () { toast('This browser wouldn\u2019t switch to full screen.', true); });
+  }
+
+  // Keep the screen on while the page is the whole display (full screen, or started from the Home Screen).
+  // Needs a browser with the Screen Wake Lock API and a secure address (https or localhost); otherwise skipped.
+  function syncWakeLock() {
+    var want = (!!fsElement() || isStandalone()) && document.visibilityState === 'visible';
+    if (!want) {
+      if (wakeLock) { var held = wakeLock; wakeLock = null; try { held.release().catch(function () {}); } catch (e) { /* already gone */ } }
+      return;
+    }
+    if (wakeLock || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+    var pending = wakeLock = {};          // placeholder, so two calls in a row don't both ask
+    try {
+      navigator.wakeLock.request('screen').then(function (lock) {
+        if (wakeLock !== pending) { lock.release().catch(function () {}); return; }
+        wakeLock = lock;
+        // The browser drops the lock when the page is hidden; ask again when it is back.
+        lock.addEventListener('release', function () { if (wakeLock === lock) wakeLock = null; });
+      }, function () { if (wakeLock === pending) wakeLock = null; });
+    } catch (e) { wakeLock = null; }
+  }
+
   // ---------- Wiring ----------
 
   function start() {
@@ -1417,10 +1473,14 @@
         renderChart();
       });
     });
-    $('chart-expand').addEventListener('click', function () {
-      var tall = $('chart-card').classList.toggle('is-tall');
-      $('chart-expand').setAttribute('aria-pressed', tall ? 'true' : 'false');
-      renderChart();
+    $('chart-expand').addEventListener('click', function () { setChartFull(!$('chart-card').classList.contains('is-full')); });
+    // On a short phone the compact chart has no room for a readout, so a tap on it opens it instead.
+    $('chart').addEventListener('click', function () {
+      if (!$('chart-card').classList.contains('is-full') && typeof matchMedia === 'function' &&
+          matchMedia('(max-width: 559px) and (max-height: 739px)').matches) setChartFull(true);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && $('chart-card').classList.contains('is-full') && !document.querySelector('dialog[open]')) setChartFull(false);
     });
 
     // Probe sheet
@@ -1452,7 +1512,14 @@
     });
 
     var rt = null;
-    var redraw = function () { clearTimeout(rt); rt = setTimeout(function () { renderChart(); emit('resize'); }, 120); };
+    var redraw = function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () {
+        if (window.innerWidth >= 560) setChartFull(false);
+        renderChart();
+        emit('resize');
+      }, 120);
+    };
     window.addEventListener('resize', redraw);
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(function (entries) {
@@ -1460,6 +1527,25 @@
         if (Math.abs(r.width - chartSize[0]) > 2 || Math.abs(r.height - chartSize[1]) > 2) redraw();
       }).observe($('chart'));
     }
+    $('fs-btn').addEventListener('click', toggleFullscreen);
+    $('fs-ok').addEventListener('click', function () { closeModal($('fs-dialog')); });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (name) { document.addEventListener(name, renderFsButton); });
+    document.addEventListener('visibilitychange', syncWakeLock);
+    if (typeof matchMedia === 'function') {
+      var standalone = matchMedia('(display-mode: standalone)');
+      if (standalone.addEventListener) standalone.addEventListener('change', renderFsButton);
+    }
+    // A page that is being left (or parked in the browser's back/forward cache) must let go of its event
+    // stream: browsers allow only a handful of connections to one address, and a parked stream would starve
+    // the next page of them.
+    window.addEventListener('pagehide', function () {
+      clearTimeout(esRetryTimer);
+      if (es) { es.close(); es = null; }
+      conn.sse = false;
+    });
+    window.addEventListener('pageshow', function (ev) {
+      if (ev.persisted) { refreshState(); connectSse(); pollLive(); loadCooks(); }
+    });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) { refreshState(); pollLive(); loadCooks(); if (!es || es.readyState === 2) connectSse(); }
     });
