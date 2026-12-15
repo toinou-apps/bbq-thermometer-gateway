@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from . import PROBE_COUNT
@@ -15,6 +16,14 @@ from .models import Notice
 from .store import Store
 
 log = logging.getLogger(__name__)
+
+# Recorded on a real IBT-4XS when switched on: about 1 s of frames with all four
+# sockets at exactly 0.0, then about 2.5 s of 301.0 on socket 1 (no probe in it)
+# before real readings. 301.0 is the "above range" value: the IBT-4XS measures
+# 0-300 C. It is only discarded right after the thermometer appears, so a probe
+# genuinely over 300 C later in a cook is still reported.
+STARTUP_SECONDS = 10.0
+OVER_RANGE_C = 301.0
 
 
 def device_id(address: str) -> str:
@@ -74,6 +83,8 @@ class Device:
 
         self.latest: tuple[float | None, ...] = (None,) * PROBE_COUNT
         self.rssi: int | None = None
+        self._last_heard: float | None = None  # any frame, including start-up noise
+        self._appeared_at: float | None = None
         self._last_sample_slot: int | None = None
 
     # settings ------------------------------------------------------------
@@ -101,8 +112,24 @@ class Device:
 
     # radio input ---------------------------------------------------------
 
+    def _drop_startup_noise(self, frame: Frame, now: float) -> Frame | None:
+        """Remove the readings an IBT-4XS sends while it switches on."""
+        if self._last_heard is None or now - self._last_heard > self.cfg.cook.stale_seconds:
+            self._appeared_at = now
+        self._last_heard = now
+        if all(p == 0.0 for p in frame.probes):
+            return None
+        if self._appeared_at is not None and now - self._appeared_at < STARTUP_SECONDS \
+                and OVER_RANGE_C in frame.probes:
+            frame = replace(frame, probes=tuple(None if p == OVER_RANGE_C else p for p in frame.probes))
+        return frame
+
     def on_frame(self, frame: Frame, rssi: int | None) -> None:
         now = self.clock()
+        cleaned = self._drop_startup_noise(frame, now)
+        if cleaned is None:
+            return
+        frame = cleaned
         self._resumed_last_wall = None
         if self.tracker.on_frame(now, frame.has_probe):
             self._start_cook("auto")

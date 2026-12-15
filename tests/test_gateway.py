@@ -380,3 +380,73 @@ async def test_state_shape(make_gateway):
                                    "snoozed_for", "repeats", "range_status", "range_alerted", "preset_id"}
     assert d["cook"] == {"active": False, "id": None, "started_at": None, "auto_start_blocked": False}
     assert s["rules"]["range_grace_seconds"] == 120
+
+
+# --- start-up noise, recorded on a real IBT-4XS (10:08:2C:46:43:55) --------------------
+
+REAL = "10:08:2C:46:43:55"
+
+
+def real_frame(p1, p2, p3, p4):
+    """Payload exactly as the thermometer sends it: empty sockets 0xFFF6, 0.1 C units."""
+    from bbq.decoder import decode_bytes
+
+    def raw(v):
+        return "f6ff" if v is None else int(round(v * 10)).to_bytes(2, "little", signed=True).hex()
+
+    data = bytes.fromhex("0000" + "0000" + REAL.replace(":", "").lower() + "".join(raw(v) for v in (p1, p2, p3, p4)))
+    return decode_bytes(data)
+
+
+def test_real_payload_helper_matches_capture():
+    # "last payload : 0000:000010082c464355f6ffd200f6fff6ff" from the user's scan.
+    from bbq.decoder import decode_bytes
+    assert decode_bytes(bytes.fromhex("0000000010082c464355f6ffd200f6fff6ff")) == real_frame(None, 21.0, None, None)
+
+
+def power_on(gw, mono, wall, then):
+    """The sequence recorded when the thermometer is switched on (5 frames/s)."""
+    for frame in [real_frame(0.0, 0.0, 0.0, 0.0)] * 4 + [real_frame(301.0, None, None, None)] * 12 + [then] * 30:
+        mono.t += 0.2; wall.t += 0.2
+        gw.on_frame(REAL, frame, -55)
+
+
+async def test_switching_on_with_probe_2_ignores_startup_noise(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall, devices=(("Smoker", REAL),))
+    power_on(gw, mono, wall, then=real_frame(None, 21.0, None, None))
+    d = dev(gw, "10082c464355")
+    assert d.tracker.active  # the real probe started the cook
+    rows = gw.store.samples(d.cook_id)
+    assert rows and all(r[1] == (None, 21.0, None, None) for r in rows), rows
+    assert d.latest == (None, 21.0, None, None)
+
+
+async def test_switching_on_with_nothing_plugged_in_starts_no_cook(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall, devices=(("Smoker", REAL),))
+    power_on(gw, mono, wall, then=real_frame(None, None, None, None))
+    d = dev(gw, "10082c464355")
+    assert not d.tracker.active
+    assert d.latest == (None, None, None, None)
+    assert d.tracker.link_up(mono.t)  # still shown as switched on
+
+
+async def test_over_range_after_startup_is_a_real_reading(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall, devices=(("Smoker", REAL),))
+    power_on(gw, mono, wall, then=real_frame(250.0, 21.0, None, None))
+    for _ in range(60):  # well after start-up: probe 1 goes past the 300 C limit
+        mono.t += 0.2; wall.t += 0.2
+        gw.on_frame(REAL, real_frame(301.0, 21.0, None, None), -55)
+    assert dev(gw, "10082c464355").latest[0] == 301.0
+
+
+async def test_startup_filter_applies_again_after_switching_off_and_on(make_gateway):
+    mono, wall = Clock(), Clock(1_765_800_000.0)
+    gw = make_gateway(mono=mono, wall=wall, devices=(("Smoker", REAL),))
+    power_on(gw, mono, wall, then=real_frame(None, 21.0, None, None))
+    mono.t += 120; wall.t += 120  # switched off for 2 minutes
+    power_on(gw, mono, wall, then=real_frame(None, 22.0, None, None))
+    d = dev(gw, "10082c464355")
+    assert all(r[1][0] is None for r in gw.store.samples(d.cook_id))
