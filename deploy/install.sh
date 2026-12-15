@@ -52,7 +52,7 @@ if [[ ! -f "$CONF" ]]; then
     topic="bbq-$(openssl rand -hex 10)"
     host="$(hostname)"
     sed -e "s|^topic = \"\"|topic = \"$topic\"|" \
-        -e "s|^public_url = \"http://bbq-pi:8080\"|public_url = \"http://$host:8080\"|" \
+        -e "s|^public_url = \"http://bbq-pi:8080\"|public_url = \"http://$host.local:8080\"|" \
         "$REPO/config.example.toml" > "$CONF"
     echo "    ntfy topic: $topic"
 else
@@ -86,9 +86,9 @@ sleep 3
 if systemctl is-active --quiet bbq; then
     echo
     echo "Done. The gateway is running."
-    echo "  Web page:     http://$(hostname):8080"
+    echo "  Web page:     http://$(hostname).local:8080  (or http://$(hostname -I | awk '{print $1}'):8080)"
     echo "  ntfy topic:   $(sed -n 's/^topic = "\(.*\)"/\1/p' "$CONF")"
-    echo "  Config:       $CONF (then: sudo systemctl restart bbq)"
+    echo "  Config:       sudo nano $CONF  (then: sudo systemctl restart bbq)"
     echo "  Logs:         journalctl -u bbq -f"
     if command -v vcgencmd >/dev/null; then
         echo "  Power check:  $(vcgencmd get_throttled)  (want throttled=0x0)"

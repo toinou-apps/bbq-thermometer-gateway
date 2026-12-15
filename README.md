@@ -63,7 +63,9 @@ The installer:
 - installs Python and BlueZ and unblocks Bluetooth
 - creates a `bbq` system user
 - copies the code to `/opt/bbq`
-- writes `/etc/bbq/config.toml` with a random ntfy topic
+- writes `/etc/bbq/config.toml` with a random ntfy topic. The file is only
+  readable by the administrator (it holds your topic), so use `sudo`:
+  `sudo nano /etc/bbq/config.toml` to edit, then `sudo systemctl restart bbq`
 - enables the `bbq` systemd service
 
 Re-run it any time to update. It keeps your config and history.
@@ -133,12 +135,15 @@ use the same placement advice. Presets are shared by all thermometers.
 ## 3. Phone notifications (ntfy)
 
 1. Install **ntfy** from the App Store.
-2. Subscribe to the topic printed by the installer (also in
-   `/etc/bbq/config.toml`, `[ntfy] topic`) on server `https://ntfy.sh`.
+2. Subscribe to the topic printed by the installer on server
+   `https://ntfy.sh`. To see it again: `sudo grep '^topic' /etc/bbq/config.toml`.
    **The topic name is the password:** anyone who knows it can read and post.
 3. iPhone **Settings → Notifications → ntfy**: allow notifications and
    **Time Sensitive Notifications**. If you use Focus modes, allow ntfy there.
-4. On the web page, press **Send test notification**.
+4. On the web page, **Settings → Notifications → Send test notification**.
+5. The buttons on alerts (Acknowledge, Snooze) call the Pi at `public_url`.
+   The installer sets it to `http://<hostname>.local:8080`, which works on
+   your home Wi-Fi; for away from home, see Tailscale below.
 
 | Alert | Priority | Buttons |
 |---|---|---|
@@ -178,8 +183,9 @@ sudo tailscale up
 ```
 
 Install Tailscale on the iPhone with the same account. Then set `public_url`
-in `/etc/bbq/config.toml` to the Pi's Tailscale name, for example
-`http://bbq-pi:8080` (MagicDNS), and `sudo systemctl restart bbq`. In the
+in `/etc/bbq/config.toml` (`sudo nano`) to the Pi's Tailscale name, for
+example `http://raspberrypi:8080` (MagicDNS), and `sudo systemctl restart bbq`.
+The `.local` name only works at home, so with Tailscale use the Tailscale name. In the
 Tailscale admin console, consider **Disable key expiry** for the Pi so it does
 not drop off mid-cook.
 
@@ -203,7 +209,10 @@ the check cannot be paused, so it would alert you after every cook.
 
 ## Using it
 
-- Open `http://<pi>:8080` on your phone; **Share → Add to Home Screen** for an
+- Open `http://<hostname>.local:8080` on your phone (e.g.
+  `http://raspberrypi.local:8080`; the bare `http://raspberrypi:8080` may work
+  on a laptop but usually not on an iPhone, and the IP address also works).
+  **Share → Add to Home Screen** for an
   app-like icon without browser bars. The page has three sections: **Cook**
   (live), **History** and **Settings**. The coloured bar at the top always
   says whether anything needs you.
@@ -271,7 +280,9 @@ every option and its default.
 | Page says "Waiting for your thermometer" | No registered thermometer has been heard yet: switch it on and close BBQ Go. With none registered, the first one heard is added automatically |
 | Gaps in the chart | Weak signal (re-run scan.py), Wi-Fi/Bluetooth coexistence (use Ethernet), undervoltage (`vcgencmd get_throttled`) |
 | "Phone notifications failing" banner | Pi has no internet, or ntfy.sh rate limit (250 messages/day per IP on the free tier). See `journalctl -u bbq` |
-| Notification buttons do nothing | Phone can't reach `public_url`: is Tailscale on? Use the web page instead |
+| Notification buttons do nothing | Phone can't reach `public_url`: at home use `http://<hostname>.local:8080`; away, Tailscale must be on and `public_url` must be the Tailscale name. Use the web page instead |
+| Page works on the laptop but not the iPhone | Use `http://<hostname>.local:8080` or the IP address; iPhones don't resolve the bare name |
+| "Permission denied" reading the config | Use `sudo`: the file holds your private topic |
 | Alerts arrive silently | Phone on mute (see limits); Time Sensitive not allowed for ntfy |
 | Wrong thermometer (neighbour's) | Remove it in Settings → Thermometers and add yours; unregistered ones are ignored |
 | My new thermometer doesn't show up | It isn't registered yet: Settings → Thermometers → Add |

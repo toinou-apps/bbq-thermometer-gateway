@@ -24,9 +24,11 @@ address = ""
 [web]
 host = "0.0.0.0"
 port = 8080
-# The address your phone uses to reach the Pi. With Tailscale this is the
-# MagicDNS name, e.g. "http://bbq-pi:8080". Used for links and the buttons
-# in notifications, so it must work from your phone away from home.
+# The address your phone uses to reach the Pi, for links and the buttons in
+# notifications. The installer sets "http://<hostname>.local:8080", which
+# works on your home Wi-Fi (iPhones don't resolve the bare hostname). With
+# Tailscale use the MagicDNS name, e.g. "http://raspberrypi:8080", so the
+# buttons also work away from home.
 public_url = "http://bbq-pi:8080"
 # Extra host names the page may be opened under (protects against DNS
 # rebinding). IP addresses, localhost, this Pi's hostname, <hostname>.local,
