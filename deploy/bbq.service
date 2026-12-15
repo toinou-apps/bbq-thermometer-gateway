@@ -1,0 +1,28 @@
+[Unit]
+Description=BBQ thermometer gateway (Inkbird IBT-4XS)
+Wants=bluetooth.service network-online.target time-sync.target
+After=bluetooth.service network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=bbq
+Group=bbq
+SupplementaryGroups=bluetooth
+# Not /opt/bbq: running from there would import the source copy instead of the
+# installed package (and fail to write __pycache__ under ProtectSystem=strict).
+WorkingDirectory=-/var/lib/bbq
+ExecStart=/opt/bbq/.venv/bin/python -m bbq --config /etc/bbq/config.toml
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=bbq
+Restart=always
+RestartSec=5
+# Exit code 2 is a config error: restarting will not fix it.
+RestartPreventExitStatus=2
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

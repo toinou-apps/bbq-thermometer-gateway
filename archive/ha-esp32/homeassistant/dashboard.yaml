@@ -1,0 +1,37 @@
+# Dashboard -> Edit dashboard -> Add card -> Manual. Paste as one card.
+#
+# Built-in cards only, so no HACS dependency. This is the replacement for the
+# BBQ Go chart: same information, keeps its history, and survives a dropout.
+
+type: vertical-stack
+cards:
+  - type: entities
+    title: Grill
+    entities:
+      - entity: sensor.grill_probe_1
+        name: Probe 1
+      - entity: sensor.grill_probe_2
+        name: Probe 2
+      - entity: sensor.grill_probe_3
+        name: Probe 3
+      - entity: sensor.grill_probe_4
+        name: Probe 4
+      - entity: binary_sensor.grill_link
+        name: Link
+      - entity: sensor.grill_battery
+        name: Battery
+      - entity: sensor.grill_last_reading
+        name: Last reading
+
+  - type: history-graph
+    title: Cook
+    hours_to_show: 12
+    entities:
+      - entity: sensor.grill_probe_1
+        name: Probe 1
+      - entity: sensor.grill_probe_2
+        name: Probe 2
+      - entity: sensor.grill_probe_3
+        name: Probe 3
+      - entity: sensor.grill_probe_4
+        name: Probe 4

@@ -1,0 +1,100 @@
+# Merge into automations.yaml, keeping the id: fields. Reload automations.
+#
+# Uses the modern trigger/condition/action keys (Home Assistant 2024.10+).
+# Replace mobile_app_YOUR_PHONE with your device, from
+#   Settings -> Devices & Services -> Mobile App
+#
+# critical: 1 bypasses silent mode and Focus on iOS. Without it a notification
+# on a face-down phone is how a brisket gets ruined.
+
+- id: grill_probe_1_target
+  alias: "Grill - probe 1 at target"
+  description: "Critical push when probe 1 reaches 63 C."
+  mode: restart
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.grill_probe_1
+      above: 63
+      for: "00:00:30"
+  conditions:
+    # Guard against a nonsense frame decoding as a huge number.
+    - condition: numeric_state
+      entity_id: sensor.grill_probe_1
+      below: 300
+  actions:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: "Probe 1 at 63 C"
+        message: >-
+          {{ states('sensor.grill_probe_1') }} C - pull it and rest it.
+        data:
+          push:
+            sound:
+              name: default
+              critical: 1
+              volume: 1.0
+          actions:
+            - action: SNOOZE5
+              title: "Snooze 5 min"
+
+- id: grill_link_lost
+  alias: "Grill - lost contact"
+  description: "Fires 5 minutes after probe data stops arriving."
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.grill_link
+      to: "off"
+      for: "00:05:00"
+  actions:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: "Grill gateway lost contact"
+        message: >-
+          No probe data for 5 minutes. Check the thermometer is powered on and
+          that BBQ Go is closed, then check the ESP32 is online.
+
+- id: grill_snooze_realert
+  alias: "Grill - snooze re-alert"
+  description: "Re-notifies 5 minutes after the Snooze action is tapped."
+  mode: restart
+  triggers:
+    - trigger: event
+      event_type: mobile_app_notification_action
+      event_data:
+        action: SNOOZE5
+  actions:
+    - delay: "00:05:00"
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: "Still cooking"
+        message: "Probe 1 is now {{ states('sensor.grill_probe_1') }} C."
+        data:
+          push:
+            sound:
+              name: default
+              critical: 1
+              volume: 1.0
+
+# Note: a pending delay is lost if Home Assistant restarts. For a cook that
+# matters more than 5 minutes, use a timer helper instead of a delay.
+
+- id: grill_battery_low
+  alias: "Grill - battery low"
+  description: "Warns before the rechargeable pack dies mid-cook."
+  mode: single
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.grill_battery
+      below: 15
+      for: "00:10:00"
+  conditions:
+    - condition: numeric_state
+      entity_id: sensor.grill_battery
+      above: 1
+  actions:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: "Grill thermometer battery low"
+        message: >-
+          {{ states('sensor.grill_battery') }} percent - charge before the next cook.

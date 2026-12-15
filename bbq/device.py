@@ -1,0 +1,224 @@
+"""One thermometer: its cook, alerts, probe names and latest readings."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from . import PROBE_COUNT
+from .alerts import AlertEngine
+from .config import Config
+from .cook import CookTracker
+from .decoder import Frame
+from .models import Notice
+from .store import Store
+
+log = logging.getLogger(__name__)
+
+
+def device_id(address: str) -> str:
+    """Stable id for URLs and settings: the address without separators."""
+    return "".join(ch for ch in address.lower() if ch.isalnum())
+
+
+class Device:
+    def __init__(
+        self,
+        cfg: Config,
+        store: Store,
+        *,
+        name: str,
+        address: str,
+        multi: bool,
+        legacy: bool,
+        clock: Callable[[], float],
+        wall: Callable[[], float],
+        notify: Callable[[list[Notice]], None],
+        cook_changed: Callable[[], None],
+    ):
+        self.cfg = cfg
+        self.store = store
+        self.name = name
+        self.address = address.upper()
+        self.id = device_id(self.address)
+        self.clock = clock
+        self.wall = wall
+        self._notify = notify
+        self._cook_changed = cook_changed
+        # Settings saved before multi-thermometer support used global keys.
+        self._legacy = legacy
+
+        active = store.active_cook(self.address)
+        self.cook_id: int | None = active["id"] if active else None
+        self.cook_started_at: float | None = active["started_at"] if active else None
+        self.tracker = CookTracker(cfg.cook, clock(), active=active is not None)
+
+        saved_names = self._get("probe_names")
+        self.names: list[str] = (list(saved_names) if isinstance(saved_names, list)
+                                 and len(saved_names) == PROBE_COUNT else list(cfg.probe_names))
+        # Shared list: renaming a probe also renames it in notifications.
+        self.alerts = AlertEngine(cfg.alerts, cfg.cook, self.names, cfg.web.public_url,
+                                  label=name if multi else "", device_path=f"/devices/{self.id}")
+        self.alerts.load_settings(self._get("alert_settings"))
+        runtime = self._get("alert_runtime") or {}
+        if active and runtime.get("cook_id") == active["id"]:
+            self.alerts.restore_runtime(runtime.get("probes"), clock())
+        self._saved_runtime = self.alerts.runtime()
+        # A resumed cook whose last sample is older than auto_end is stale
+        # (e.g. a power cut). Checked on every tick by wall clock, so it also
+        # works once NTP corrects a Pi that booted with the wrong time.
+        self._resumed_last_wall: float | None = None
+        if active:
+            self._resumed_last_wall = store.last_sample_ts(active["id"]) or active["started_at"]
+
+        self.latest: tuple[float | None, ...] = (None,) * PROBE_COUNT
+        self.rssi: int | None = None
+        self._last_sample_slot: int | None = None
+
+    # settings ------------------------------------------------------------
+
+    def _key(self, key: str) -> str:
+        return f"device:{self.id}:{key}"
+
+    def _get(self, key: str) -> Any:
+        value = self.store.get_setting(self._key(key))
+        if value is None and self._legacy:
+            value = self.store.get_setting(key)
+        return value
+
+    def _set(self, key: str, value: Any) -> None:
+        self.store.set_setting(self._key(key), value)
+
+    def save_settings(self) -> None:
+        self._set("alert_settings", self.alerts.settings())
+
+    def save_runtime(self) -> None:
+        runtime = self.alerts.runtime()
+        if runtime != self._saved_runtime:
+            self._saved_runtime = runtime
+            self._set("alert_runtime", {"cook_id": self.cook_id, "probes": runtime})
+
+    # radio input ---------------------------------------------------------
+
+    def on_frame(self, frame: Frame, rssi: int | None) -> None:
+        now = self.clock()
+        self._resumed_last_wall = None
+        if self.tracker.on_frame(now, frame.has_probe):
+            self._start_cook("auto")
+        self.latest = frame.probes
+        self.rssi = rssi
+        self._notify(self.alerts.on_reading(now, frame.probes, self.tracker.active))
+        # One sample per fixed time slot. Comparing against the previous
+        # sample's time instead would skip readings that arrive a hair early
+        # and stop recording altogether if the clock stepped backwards.
+        wall = self.wall()
+        slot = int(wall // self.cfg.storage.sample_seconds)
+        if self.cook_id is not None and slot != self._last_sample_slot:
+            self._last_sample_slot = slot
+            self.store.add_sample(wall, self.cook_id, frame.probes, rssi)
+
+    # periodic ------------------------------------------------------------
+
+    def tick(self) -> None:
+        now = self.clock()
+        if (self._resumed_last_wall is not None and self.tracker.active
+                and self.wall() - self._resumed_last_wall >= self.cfg.cook.auto_end_minutes * 60):
+            log.info("%s: resumed cook %s has had no data for over %s min, ending it",
+                     self.name, self.cook_id, self.cfg.cook.auto_end_minutes)
+            self._resumed_last_wall = None
+            self.end_cook("stale")
+        if self.tracker.should_auto_end(now):
+            log.info("%s: no data for %s min, ending cook", self.name, self.cfg.cook.auto_end_minutes)
+            self.end_cook("auto")
+        self._notify(self.alerts.tick(now, cook_active=self.tracker.active,
+                                      lost_contact=self.tracker.lost_contact(now)))
+        self.save_runtime()
+
+    # cook control --------------------------------------------------------
+
+    def _start_cook(self, reason: str) -> None:
+        wall = self.wall()
+        self.cook_id = self.store.start_cook(wall, self.address)
+        self.cook_started_at = wall
+        self.tracker.started(self.clock())
+        self.alerts.reset()
+        self.save_runtime()
+        log.info("%s: cook %s started (%s)", self.name, self.cook_id, reason)
+        self._cook_changed()
+
+    def start_cook(self) -> bool:
+        if self.tracker.active:
+            return False
+        self._start_cook("manual")
+        return True
+
+    def end_cook(self, reason: str = "manual") -> bool:
+        if not self.tracker.active or self.cook_id is None:
+            return False
+        self.store.end_cook(self.cook_id, self.wall(), reason)
+        log.info("%s: cook %s ended (%s)", self.name, self.cook_id, reason)
+        self.tracker.ended(manual=reason == "manual")
+        self.alerts.reset()
+        self._resumed_last_wall = None
+        self.cook_id = None
+        self.cook_started_at = None
+        self.save_runtime()
+        self._cook_changed()
+        return True
+
+    # probe settings / actions ----------------------------------------------
+
+    def set_probe_alert(self, probe: int, mode: str, target: float | None = None, low: float | None = None,
+                        high: float | None = None, *, preset_id: str | None = None) -> None:
+        self.alerts.configure(probe, mode, target, low, high, preset_id=preset_id)
+        self.save_settings()
+        # Evaluate immediately so a probe already past its target alerts now.
+        if self.tracker.link_up(self.clock()):
+            self._notify(self.alerts.on_reading(self.clock(), self.latest, self.tracker.active))
+
+    def set_name(self, probe: int, name: str) -> None:
+        if not isinstance(probe, int) or isinstance(probe, bool) or not 1 <= probe <= PROBE_COUNT:
+            raise ValueError(f"probe must be 1..{PROBE_COUNT}")
+        name = " ".join(str(name).split())
+        if not 1 <= len(name) <= 24:
+            raise ValueError("name must be 1 to 24 characters")
+        self.names[probe - 1] = name
+        self._set("probe_names", self.names)
+
+    def ack(self, probe: int) -> bool:
+        done = self.alerts.ack(probe)
+        self.save_runtime()
+        return done
+
+    def snooze(self, probe: int) -> bool:
+        done = self.alerts.snooze(probe, self.clock())
+        self.save_runtime()
+        return done
+
+    # read model ------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        now = self.clock()
+        alert = self.alerts.snapshot(now)
+        return {
+            "id": self.id,
+            "name": self.name,
+            "address": self.address,
+            "link": {
+                "up": self.tracker.link_up(now),
+                "silence_seconds": self.tracker.silence(now) if self.tracker.last_seen is not None else None,
+                "rssi": self.rssi,
+                "lost_contact": alert["lost_contact"],
+            },
+            "cook": {
+                "active": self.tracker.active,
+                "id": self.cook_id,
+                "started_at": self.cook_started_at,
+                "auto_start_blocked": self.tracker.blocked,
+            },
+            "probes": [
+                {"number": i + 1, "name": self.names[i], "value": self.latest[i], **alert["probes"][i]}
+                for i in range(PROBE_COUNT)
+            ],
+        }

@@ -1,0 +1,47 @@
+# Node 2 - optional second BLE gateway.
+#
+# Only add this if the Pi measurement says one node is not enough, or if you
+# want a fallback while node 1 reboots for an OTA update.
+#
+# Identical to ble-grill.yaml except for the name. Proxies are additive: Home
+# Assistant uses whichever one hears the thermometer best, so no reconfiguration
+# is needed when you add or remove one.
+
+esphome:
+  name: ble-grill-2
+  friendly_name: BLE Grill 2
+  min_version: "2024.6.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+  ap:
+    ssid: "ble-grill-2 fallback"
+    password: !secret ap_password
+
+bluetooth_proxy:
+  active: true
+
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 320ms
+    window: 300ms
+    active: true
+    continuous: true

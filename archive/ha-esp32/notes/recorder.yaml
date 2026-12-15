@@ -1,0 +1,43 @@
+# Merge into configuration.yaml (recorder: is a top-level key, so do not add a
+# second recorder: block - extend the existing one).
+#
+# Probe entities update roughly every 1-2 seconds. With the default commit
+# interval that is a lot of small SQLite commits landing on the NAS volume.
+
+recorder:
+  # Home Assistant OS defaults to 10 days. 45 covers a month of cooks.
+  # Check the HAOS VM's virtual disk size before raising this further.
+  purge_keep_days: 45
+
+  # Batch database writes. The single most useful recorder setting on
+  # network/NAS storage.
+  commit_interval: 30
+
+  # These two re-render constantly and are only useful live.
+  exclude:
+    entities:
+      - sensor.grill_silence
+      - sensor.grill_last_reading
+
+
+# Notes
+#
+# 1. Do NOT add an `include:` block unless you intend to record only those
+#    entities - include: is exclusive and will silently stop recording
+#    everything else.
+#
+# 2. CSV export of a cook: History panel -> pick the probes -> Download.
+#
+# 3. Longer history or nicer graphs: the InfluxDB and Grafana add-ons are both
+#    available on Home Assistant OS. Not needed to start.
+#
+# 4. A database size sensor is worth adding on a NAS-backed install:
+#
+#    sensor:
+#      - platform: sql
+#        scan_interval: 3600
+#        queries:
+#          - name: "HA database size"
+#            query: "SELECT ROUND(page_count * page_size / 1024 / 1024, 1) AS size_mb FROM pragma_page_count(), pragma_page_size()"
+#            column: "size_mb"
+#            unit_of_measurement: MB

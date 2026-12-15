@@ -1,0 +1,36 @@
+# Merge into configuration.yaml, then Check configuration -> Restart.
+#
+# Why: the stock app deletes the cook when the link drops. These sensors turn a
+# dropped link into a notification instead of a silent data loss.
+
+template:
+  # True while probe data is arriving. Drives the "lost contact" automation.
+  - binary_sensor:
+      - name: "Grill Link"
+        unique_id: grill_link
+        device_class: connectivity
+        icon: mdi:bluetooth-connect
+        state: >-
+          {% set e = states.sensor.grill_probe_1 %}
+          {{ e is not none and (now() - e.last_updated).total_seconds() < 120 }}
+
+  - sensor:
+      # When the last advertisement was decoded. Handy for debugging placement.
+      - name: "Grill Last Reading"
+        unique_id: grill_last_reading
+        device_class: timestamp
+        icon: mdi:clock-outline
+        state: >-
+          {% set e = states.sensor.grill_probe_1 %}
+          {{ e.last_updated.isoformat() if e is not none else 'unknown' }}
+
+      # How many minutes since the last reading. Numeric, so it can be graphed
+      # or alerted on directly. Excluded from the recorder - see notes/recorder.yaml.
+      - name: "Grill Silence"
+        unique_id: grill_silence
+        unit_of_measurement: min
+        state_class: measurement
+        icon: mdi:timer-sand
+        state: >-
+          {% set e = states.sensor.grill_probe_1 %}
+          {{ ((now() - e.last_updated).total_seconds() / 60) | round(1) if e is not none else 999 }}

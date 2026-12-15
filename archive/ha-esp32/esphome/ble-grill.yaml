@@ -1,0 +1,55 @@
+# Node 1 - ESP32 BLE gateway for the Inkbird IBT-4XS.
+#
+# This node does not talk to the thermometer. It listens to the BLE
+# advertisements the thermometer already broadcasts and forwards them to Home
+# Assistant, where the built-in INKBIRD integration decodes them.
+#
+# Flash over USB once, then update OTA.
+
+esphome:
+  name: ble-grill
+  friendly_name: BLE Grill
+  min_version: "2024.6.0"
+
+esp32:
+  # Also correct for ESP32-WROOM-32U (the u.FL/external-antenna variant).
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Load-bearing. The default modem sleep interrupts BLE scanning for seconds
+  # at a time, which shows up as silent gaps in probe history.
+  power_save_mode: none
+
+  # Recovery AP if the WiFi credentials ever change.
+  ap:
+    ssid: "ble-grill fallback"
+    password: !secret ap_password
+
+# The INKBIRD integration needs active scans for discovery and for the battery
+# entity. Passive scanning alone will read temperatures but not everything.
+bluetooth_proxy:
+  active: true
+
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 320ms
+    window: 300ms
+    active: true
+    # This node exists only to listen, so never pause between scan windows.
+    continuous: true

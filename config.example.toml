@@ -1,0 +1,73 @@
+# BBQ gateway configuration. deploy/install.sh copies this to
+# /etc/bbq/config.toml (and fills in a random ntfy topic) on first install.
+# Every key is optional; the values shown are the defaults.
+
+[thermometer]
+# Bluetooth adapter: "" for the built-in one, "hci1" for a USB dongle.
+adapter = ""
+# Legacy single-thermometer setting; use [[thermometers]] below instead.
+address = ""
+
+# Your thermometers, each with its own name and its own cook. The addresses
+# are printed by scan/scan.py. With none listed, the gateway locks onto the
+# first IBT-4XS it hears. Thermometers not listed here are ignored (the web
+# page shows them as "nearby" so you can add them). Up to 8.
+#
+# [[thermometers]]
+# name = "Smoker"
+# address = "AA:BB:CC:DD:EE:FF"
+#
+# [[thermometers]]
+# name = "Kettle"
+# address = "11:22:33:44:55:66"
+
+[web]
+host = "0.0.0.0"
+port = 8080
+# The address your phone uses to reach the Pi. With Tailscale this is the
+# MagicDNS name, e.g. "http://bbq-pi:8080". Used for links and the buttons
+# in notifications, so it must work from your phone away from home.
+public_url = "http://bbq-pi:8080"
+# Extra host names the page may be opened under (protects against DNS
+# rebinding). IP addresses, localhost, this Pi's hostname, <hostname>.local,
+# the public_url host and <hostname>.<tailnet>.ts.net always work.
+allowed_hosts = []
+
+[storage]
+path = "/var/lib/bbq/bbq.db"
+sample_seconds = 5      # one history row per 5 s
+flush_seconds = 30      # batch SD-card writes
+retention_days = 365    # finished cooks older than this are deleted
+
+[cook]
+stale_seconds = 30          # web page greys out readings after this
+lost_contact_minutes = 5.0  # alert when no data for this long during a cook
+auto_end_minutes = 120.0    # end the cook after this much silence
+new_cook_gap_minutes = 30.0 # after End cook, silence needed before auto-starting a new cook
+
+[alerts]
+repeat_minutes = 2.0      # re-send a target alert this often until acknowledged
+max_repeats = 15
+rearm_hysteresis_c = 2.0  # a target re-arms once the probe drops this far below it
+snooze_minutes = 5.0
+pit_grace_seconds = 120   # a range probe must stay outside its range this long (lid opening)
+
+[ntfy]
+server = "https://ntfy.sh"
+# On ntfy.sh the topic name is the password: keep it long and random.
+topic = ""
+token = ""   # optional access token
+
+[healthchecks]
+# Optional "Pi is dead" alarm. Create a check with period 1 minute and grace
+# 2-3 minutes at healthchecks.io. The Pi pings it only during a cook and pauses
+# it when the cook ends, which needs a read-write API key. Without api_key the
+# check goes down (and alerts you) after every cook.
+ping_url = ""
+api_key = ""
+api_url = "https://healthchecks.io"
+interval_seconds = 60
+
+[probes]
+# Default names. Names changed on the web page take precedence.
+names = ["Probe 1", "Probe 2", "Probe 3", "Probe 4"]

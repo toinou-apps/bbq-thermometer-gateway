@@ -1,0 +1,13 @@
+archive/ha-esp32/esphome/secrets.yaml
+archive/ha-esp32/esphome/.esphome/
+*.csv
+*.db
+*.db-shm
+*.db-wal
+config.toml
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.venv/
+.pytest_cache/
