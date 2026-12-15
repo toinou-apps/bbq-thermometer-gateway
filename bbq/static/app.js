@@ -243,6 +243,64 @@
     return { min: min, max: max, ticks: ticks };
   }
 
+  function quantile(sorted, q) {
+    var pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+
+  function median(list) {
+    var a = list.slice().sort(function (x, y) { return x - y; }), n = a.length;
+    return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+  }
+
+  // One probe's readings (in time order) without isolated glitches of up to three samples: a point more
+  // than 25 °C from the median of the seven readings around it (itself included), when those readings
+  // otherwise agree. A real jump (lid opened, probe moved) spreads the window, so it is kept.
+  function spikeFree(values) {
+    var v = (values || []).filter(isNum), out = [];
+    for (var i = 0; i < v.length; i++) {
+      var win = v.slice(Math.max(0, i - 3), i + 4);
+      if (win.length >= 3) {
+        var med = median(win);
+        var mad = median(win.map(function (x) { return Math.abs(x - med); }));
+        if (Math.abs(v[i] - med) > Math.max(25, 5 * mad)) continue;
+      }
+      out.push(v[i]);
+    }
+    return out;
+  }
+
+  // Y axis for the chart, fitted to what is on screen.
+  // data: every visible reading. keep: values that must stay visible (latest readings, targets, range limits).
+  // Pass each probe's readings through spikeFree first. With many readings the extreme 0.5% at each end
+  // are ignored too, so a glitch can't flatten the curve; such points run off the edge of the plot.
+  // No fixed 0 or -50: only a minimum span.
+  function chartDomain(data, keep, opts) {
+    opts = opts || {};
+    var minSpan = opts.minSpan == null ? 20 : opts.minSpan;
+    var d = (data || []).filter(isNum).sort(function (a, b) { return a - b; });
+    var lo = Infinity, hi = -Infinity;
+    if (d.length) {
+      var robust = d.length >= 200;
+      lo = robust ? quantile(d, 0.005) : d[0];
+      hi = robust ? quantile(d, 0.995) : d[d.length - 1];
+    }
+    (keep || []).forEach(function (v) { if (isNum(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } });
+    if (lo === Infinity) { lo = 0; hi = 100; }
+    var pad = Math.max(1, (hi - lo) * 0.06);
+    lo -= pad; hi += pad;
+    if (hi - lo < minSpan) { var mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+    // The axis ends at the padded data range; gridlines sit on round numbers inside it. (Rounding the
+    // ends out to whole steps can waste a quarter of the height, e.g. 5-150 °C drawn as -50-200.)
+    var step = niceStep(hi - lo, opts.maxTicks || 5);
+    var ticks = [];
+    for (var t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) ticks.push(Math.round(t * 1000) / 1000);
+    return {
+      min: lo, max: hi, ticks: ticks,
+      clipped: d.length ? (d[0] < lo || d[d.length - 1] > hi) : false
+    };
+  }
+
   function timeTicks(t0, t1, maxTicks) {
     var steps = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
     var span = Math.max(1, t1 - t0), step = steps[steps.length - 1];
@@ -594,7 +652,7 @@
     fmtTemp: fmtTemp, fmtLimit: fmtLimit, fmtClock: fmtClock, fmtMMSS: fmtMMSS, fmtDuration: fmtDuration,
     fmtAgo: fmtAgo, fmtDay: fmtDay, parseTemp: parseTemp, rangeText: rangeText, sentence: sentence,
     errorFields: errorFields, buildProbeBody: buildProbeBody, splitSegments: splitSegments, buildPath: buildPath,
-    niceStep: niceStep, yScaleDomain: yScaleDomain, timeTicks: timeTicks, mergeSamples: mergeSamples,
+    niceStep: niceStep, yScaleDomain: yScaleDomain, chartDomain: chartDomain, spikeFree: spikeFree, timeTicks: timeTicks, mergeSamples: mergeSamples,
     filterSpan: filterSpan, nearestIndex: nearestIndex, trendRate: trendRate, trendWord: trendWord,
     fmtRate: fmtRate, probeStatus: probeStatus, gaugeModel: gaugeModel, probeSummary: probeSummary,
     deriveAlerts: deriveAlerts, verdict: verdict, signalQuality: signalQuality, endReasonText: endReasonText,
@@ -936,13 +994,13 @@
       (function (n) {
         var card = el('article', 'probe p' + n);
         card.setAttribute('aria-labelledby', 'probe-name-' + n);
-        var head = el('div', 'probe-head');
+        // Socket number as on the thermometer: renamed probes would otherwise hide which socket they are in.
+        var socket = el('span', 'probe-socket', String(n));
+        socket.setAttribute('aria-hidden', 'true');
         var name = el('h3', 'probe-name', 'Probe ' + n);
         name.id = 'probe-name-' + n;
         var setup = el('button', 'btn btn-quiet probe-setup', 'Set up');
         setup.type = 'button';
-        head.appendChild(name);
-        head.appendChild(setup);
 
         var reading = el('div', 'probe-reading');
         var value = el('p', 'probe-value');
@@ -969,7 +1027,9 @@
         var summary = el('p', 'probe-summary');
         var source = el('p', 'probe-source');
 
-        card.appendChild(head);
+        card.appendChild(socket);
+        card.appendChild(name);
+        card.appendChild(setup);
         card.appendChild(reading);
         card.appendChild(gauge);
         card.appendChild(summary);
@@ -995,7 +1055,16 @@
     var d = curDev();
     var stale = !conn.online || !(d && d.link && d.link.up);
     $('probes').hidden = !d;
-    curProbes().slice(0, PROBE_COUNT).forEach(function (p, i) {
+    // Live probes get full cards; empty sockets shrink to slim slots (wide screens) or short rows (phones),
+    // keeping the physical socket order 1-4.
+    var plist = curProbes().slice(0, PROBE_COUNT);
+    var liveCount = plist.filter(function (p) { return isNum(p.value); }).length;
+    var root = $('probes');
+    root.setAttribute('data-live', String(liveCount));
+    root.style.setProperty('--probe-cols', liveCount ? plist.map(function (p) {
+      return isNum(p.value) ? 'minmax(0, 1fr)' : 'minmax(9rem, 11rem)';
+    }).join(' ') : '');
+    plist.forEach(function (p, i) {
       var c = cards[i];
       if (!c) return;
       var rate = liveRate(p.number);
@@ -1013,7 +1082,8 @@
       c.chip.hidden = !st.text;
       c.chip.className = 'chip chip-' + st.tone;
       setText(c.rate, plugged && !stale && isNum(rate) && Math.abs(rate) >= 0.05 ? fmtRate(rate) : '');
-      setText(c.summary, plugged ? probeSummary(p) : (p.mode === 'off' ? 'Plug in a probe to see it here' : probeSummary(p)));
+      setText(c.summary, plugged || p.mode !== 'off' ? probeSummary(p) : '');
+      c.card.classList.toggle('no-summary', !plugged && p.mode === 'off');
       var note = presetNote(p, state.presets);
       setText(c.source, note);
       c.source.hidden = !note;
@@ -1146,7 +1216,18 @@
     if (d.id === 'presets-dialog') confirmDeleteId = null;
     var opener = d._opener;
     d._opener = null;
-    if (opener && document.contains(opener) && !opener.disabled) opener.focus();
+    if (opener && document.contains(opener) && !opener.disabled) quietFocus(opener);
+  }
+
+  // Return focus to a control without leaving a focus ring when the person was using a mouse or finger.
+  var lastPointer = false;
+  function quietFocus(node) {
+    if (lastPointer) {
+      node.setAttribute('data-quiet-focus', '');
+      var clear = function () { node.removeAttribute('data-quiet-focus'); node.removeEventListener('blur', clear); };
+      node.addEventListener('blur', clear);
+    }
+    try { node.focus({ preventScroll: true, focusVisible: !lastPointer }); } catch (e) { node.focus(); }
   }
 
   var FIELD_IDS = {
@@ -1570,7 +1651,7 @@
 
   // ---------- Chart ----------
 
-  var chartGeom = null;
+  var chartGeom = null, chartSize = [0, 0];
 
   // Probes (names, alert settings) for the cook on the chart: from the thermometer that recorded it.
   function chartProbes() {
@@ -1625,26 +1706,37 @@
     var t0 = view.span ? Math.max(endTs - view.span, rows0[0][0]) : rows0[0][0];
     var t1 = Math.max(endTs, t0 + 120);
 
-    var W = Math.max(280, Math.floor(box.clientWidth || 320));
-    var H = Math.round(Math.min(420, Math.max(240, W * 0.6)));
-    var m = { l: 38, r: 40, t: 12, b: 26 };
+    // The SVG fills the chart box, whose size the stylesheet sets (a share of the screen, or the
+    // height beside the side column on wide screens).
+    var W = Math.max(260, Math.floor(box.clientWidth || 320));
+    var H = Math.max(200, Math.floor(box.clientHeight || 300));
+    chartSize = [W, H];
+    var m = { l: 40, r: 40, t: 12, b: 26 };
     var pw = W - m.l - m.r, ph = H - m.t - m.b;
 
-    var vals = [];
+    var vals = [], keep = [];
     var present = [false, false, false, false];
+    var latest = [null, null, null, null];
+    var series = [[], [], [], []];
     rows.forEach(function (r) {
-      for (var k = 1; k <= PROBE_COUNT; k++) if (isNum(r[k])) { vals.push(r[k]); present[k - 1] = true; }
+      for (var k = 1; k <= PROBE_COUNT; k++) {
+        if (isNum(r[k])) { series[k - 1].push(r[k]); present[k - 1] = true; latest[k - 1] = r[k]; }
+      }
     });
+    series.forEach(function (sv) { vals = vals.concat(spikeFree(sv)); });
+    latest.forEach(function (v) { if (v != null) keep.push(v); });
+    // Alert lines only for probes that are on the chart, so an empty socket's settings can't stretch the axis.
     var guides = [];
     if (isLive) probes.forEach(function (p, i) {
-      if (p.mode === 'target' && isNum(p.target)) { guides.push({ i: i, kind: 'target', v: p.target }); vals.push(p.target); }
+      if (!present[i]) return;
+      if (p.mode === 'target' && isNum(p.target)) { guides.push({ i: i, kind: 'target', v: p.target }); keep.push(p.target); }
       if (p.mode === 'range') {
-        if (isNum(p.low)) vals.push(p.low);
-        if (isNum(p.high)) vals.push(p.high);
+        if (isNum(p.low)) keep.push(p.low);
+        if (isNum(p.high)) keep.push(p.high);
         if (isNum(p.low) || isNum(p.high)) guides.push({ i: i, kind: 'range', low: p.low, high: p.high });
       }
     });
-    var dom = yScaleDomain(vals, Math.max(3, Math.floor(ph / 44)));
+    var dom = chartDomain(vals, keep, { maxTicks: Math.max(3, Math.floor(ph / 44)) });
     var sx = function (t) { return m.l + (t - t0) / (t1 - t0) * pw; };
     var sy = function (v) { return m.t + (1 - (v - dom.min) / (dom.max - dom.min)) * ph; };
 
@@ -1709,17 +1801,29 @@
     box.appendChild(root);
     chartGeom = { rows: rows, sx: sx, sy: sy, t0: t0, t1: t1, m: m, pw: pw, W: W, cursor: cursor, dots: dots, svg: root };
 
+    // Legend: one entry per probe with data on screen. Its value follows the cursor, else shows the latest reading.
+    var legendVals = [];
     for (var i = 0; i < PROBE_COUNT; i++) {
+      legendVals.push(null);
       if (!present[i]) continue;
       var li = el('li', 'legend-item p' + (i + 1));
       li.appendChild(el('span', 'legend-line'));
-      var label = probeName(probes[i] || { number: i + 1 });
+      li.appendChild(el('span', 'legend-name', probeName(probes[i] || { number: i + 1 })));
+      var lv = el('span', 'legend-val');
+      li.appendChild(lv);
+      legendVals[i] = lv;
       var g2 = isLive && probes[i];
-      if (g2 && g2.mode === 'target' && isNum(g2.target)) label += ', target ' + fmtLimit(g2.target) + '\u00a0°C (dashed)';
-      if (g2 && g2.mode === 'range') label += ', range ' + rangeText(g2.low, g2.high) + ' (shaded)';
-      li.appendChild(el('span', null, label));
+      var extra = '';
+      if (g2 && g2.mode === 'target' && isNum(g2.target)) extra = 'target ' + fmtLimit(g2.target) + '°';
+      if (g2 && g2.mode === 'range') extra = 'range ' + rangeText(g2.low, g2.high).replace(/\s?°C$/, '°');
+      if (extra) {
+        var ex = el('span', 'legend-extra', extra);
+        ex.setAttribute('aria-label', g2.mode === 'target' ? 'target, dashed line' : 'range, shaded band');
+        li.appendChild(ex);
+      }
       legend.appendChild(li);
     }
+    chartGeom.legendVals = legendVals;
     showReadout(null);
   }
 
@@ -1731,16 +1835,14 @@
     var hint = idx == null;
     if (hint) idx = rows.length - 1;
     var row = rows[idx];
-    out.textContent = '';
-    out.appendChild(el('span', 'readout-time', hint ? 'Latest, ' + fmtClock(row[0]) : fmtClock(row[0])));
-    var probes = chartProbes();
-    for (var k = 1; k <= PROBE_COUNT; k++) {
-      if (!isNum(row[k])) continue;
-      var item = el('span', 'readout-item p' + k);
-      item.appendChild(el('span', 'readout-swatch'));
-      item.appendChild(el('span', null, probeName(probes[k - 1] || { number: k }) + ' ' + fmtTemp(row[k])));
-      out.appendChild(item);
-    }
+    setText(out, hint ? 'Latest ' + fmtClock(row[0]) : 'At ' + fmtClock(row[0]));
+    (g.legendVals || []).forEach(function (node, i) {
+      if (!node) return;
+      var v = row[i + 1];
+      // With the cursor away, show each probe's latest reading even if this exact sample lacks it.
+      if (hint && !isNum(v)) for (var j = rows.length - 1; j >= 0; j--) if (isNum(rows[j][i + 1])) { v = rows[j][i + 1]; break; }
+      setText(node, isNum(v) ? fmtTemp(v) + '\u00a0°C' : '--');
+    });
     var x = g.sx(row[0]).toFixed(1);
     g.cursor.setAttribute('x1', x); g.cursor.setAttribute('x2', x);
     g.cursor.setAttribute('visibility', hint ? 'hidden' : 'visible');
@@ -1781,12 +1883,24 @@
     }, function () { /* the offline alert covers this */ });
   }
 
+  var HIST_SHORT = 6, histAll = false;
+
   function renderHistory() {
     var ul = $('history');
     ul.textContent = '';
+    ul.classList.toggle('is-all', histAll);
     if (!cooks.length) { ul.appendChild(el('li', 'empty', 'Nothing yet. Cooks show up here once they start.')); return; }
     var now = state ? state.now : Date.now() / 1000;
-    cooks.forEach(function (c) {
+    var shown = histAll ? cooks : cooks.slice(0, HIST_SHORT);
+    // Keep the cook on the chart listed even when it is older than the short list.
+    if (!histAll && view.cookId != null && !shown.some(function (c) { return c.id === view.cookId; })) {
+      shown = shown.concat(cooks.filter(function (c) { return c.id === view.cookId; }));
+    }
+    var more = $('hist-more');
+    more.hidden = cooks.length <= HIST_SHORT;
+    setText(more, histAll ? 'Show fewer' : 'Show all ' + cooks.length + ' cooks');
+    more.setAttribute('aria-expanded', histAll ? 'true' : 'false');
+    shown.forEach(function (c) {
       var li = el('li', 'hist-item');
       if (c.id === view.cookId) li.setAttribute('aria-current', 'true');
       var main = el('div', 'hist-main');
@@ -1799,10 +1913,14 @@
       meta = meta.charAt(0).toUpperCase() + meta.slice(1);
       main.appendChild(el('p', 'hist-meta', meta));
       var btns = el('div', 'hist-actions');
-      var viewBtn = el('button', 'btn btn-quiet', c.id === view.cookId ? 'Showing' : 'Show chart');
-      viewBtn.type = 'button';
-      viewBtn.disabled = c.id === view.cookId;
-      viewBtn.addEventListener('click', function () {
+      var viewBtn;
+      if (c.id === view.cookId) {
+        viewBtn = el('span', 'viewing', 'Viewing');
+      } else {
+        viewBtn = el('button', 'btn btn-quiet', 'Show chart');
+        viewBtn.type = 'button';
+      }
+      if (c.id !== view.cookId) viewBtn.addEventListener('click', function () {
         // A running cook on another thermometer: switch to that thermometer to see it live.
         if (!c.ended_at && c.device_id && c.device_id !== selDev && devById(c.device_id)) selectDevice(c.device_id);
         else viewCook(c.id);
@@ -1824,6 +1942,11 @@
 
   function init() {
     buildCards();
+    document.addEventListener('pointerdown', function () { lastPointer = true; }, true);
+    document.addEventListener('keydown', function (ev) {
+      lastPointer = false;
+      if (ev.target && ev.target.removeAttribute) ev.target.removeAttribute('data-quiet-focus');
+    }, true);
 
     $('verdict').addEventListener('click', function () {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1851,6 +1974,7 @@
     $('btn-test').addEventListener('click', function () {
       action('/api/test-notification', {}, 'Test notification sent. Check your phone.').catch(function () {});
     });
+    $('hist-more').addEventListener('click', function () { histAll = !histAll; renderHistory(); });
     $('btn-live').addEventListener('click', function () { if (live.cookId != null) viewCook(live.cookId); });
 
     Array.prototype.forEach.call(document.querySelectorAll('.seg-btn'), function (b) {
@@ -1897,7 +2021,14 @@
     });
 
     var rt = null;
-    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(renderChart, 150); });
+    var redraw = function () { clearTimeout(rt); rt = setTimeout(renderChart, 120); };
+    window.addEventListener('resize', redraw);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(function (entries) {
+        var r = entries[0].contentRect;
+        if (Math.abs(r.width - chartSize[0]) > 2 || Math.abs(r.height - chartSize[1]) > 2) redraw();
+      }).observe($('chart'));
+    }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) { refreshState(); pollLive(); loadCooks(); if (!es || es.readyState === 2) connectSse(); }
     });

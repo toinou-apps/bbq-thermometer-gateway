@@ -34,6 +34,12 @@
   --r-lg: 16px;
   --r-md: 12px;
   --pad: 16px;
+
+  /* Layout: fluid gutters and gaps, content up to 1760 px wide. */
+  --gutter: clamp(14px, 2.6vw, 40px);
+  --gap: clamp(12px, 1.3vw, 20px);
+  --maxw: 1760px;
+  --edge: max(var(--gutter), calc((100% - var(--maxw)) / 2 + var(--gutter)));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -96,6 +102,8 @@ h2 { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.01em; }
 }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Focus put back on a control after a tap or click: no ring (it reappears on keyboard use). */
+[data-quiet-focus]:focus-visible { outline: none; }
 
 .sub { color: var(--ink-2); font-size: 0.94rem; }
 
@@ -134,7 +142,8 @@ h2 { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.01em; }
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: calc(env(safe-area-inset-top) + 10px) calc(var(--pad) + env(safe-area-inset-right)) 10px calc(var(--pad) + env(safe-area-inset-left));
+  /* Content lines up with the dashboard below it at any width. */
+  padding: calc(env(safe-area-inset-top) + 10px) calc(var(--edge) + env(safe-area-inset-right)) 10px calc(var(--edge) + env(safe-area-inset-left));
   margin: 0 calc(-1 * env(safe-area-inset-right)) 0 calc(-1 * env(safe-area-inset-left));
   background: var(--tone-bg, var(--surface));
   color: var(--tone-fg, var(--ink));
@@ -210,13 +219,25 @@ h2 { font-size: 1.18rem; font-weight: 700; letter-spacing: -0.01em; }
   min-height: 1.3em;
 }
 
-main {
-  max-width: 1180px;
+/* ---------- Dashboard grid ----------
+   Phones and tablets: one column in priority order.
+   From 1024 px: everything that matters now across the top, then the chart (2/3) beside a side column (1/3). */
+
+.dash {
+  max-width: var(--maxw);
   margin: 0 auto;
-  padding: 14px var(--pad) 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  padding: var(--gap) var(--gutter) 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.dash > * { grid-column: 1 / -1; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: var(--gap); }
+@media (min-width: 1024px) {
+  .dash { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
+  .dash > .chart-block { grid-column: 1; align-self: stretch; }
+  .dash > .side { grid-column: 2; }
 }
 
 /* ---------- Alerts ---------- */
@@ -251,25 +272,50 @@ main {
   background: var(--ink); border-color: var(--ink); color: var(--surface);
 }
 .alert-info .alert-actions { grid-template-columns: minmax(0, 220px); }
+@media (min-width: 900px) {
+  .alert { display: flex; align-items: center; gap: 20px; padding: 14px 20px; }
+  .alert-text { flex: 1 1 auto; min-width: 0; }
+  .alert-actions, .alert-info .alert-actions { display: flex; flex: 0 0 auto; margin-top: 0; }
+  .alert-actions .btn { min-width: 170px; }
+}
 
-/* ---------- Probes ---------- */
+/* ---------- Probes ----------
+   Live probes are full cards. Empty sockets shrink: a short row on phones, a slim slot beside the live
+   cards on wide screens, so the physical socket order 1-4 is kept. app.js sets --probe-cols and data-live. */
 
-.probes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@media (min-width: 640px) { .probes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1040px) { .probes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.probes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+/* Tablets: live cards two per row; an empty socket row spans the width, so socket order is kept. */
+@media (min-width: 640px) and (max-width: 899px) {
+  .probes:not([data-live="0"]):not([data-live="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .probes:not([data-live="0"]):not([data-live="1"]) .probe.is-unplugged { grid-column: 1 / -1; }
+}
+@media (min-width: 900px) {
+  .probes { grid-template-columns: var(--probe-cols, repeat(4, minmax(0, 1fr))); }
+  .probes[data-live="0"] { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+}
 
 .probe {
   --pc: var(--p1);
   position: relative;
   min-width: 0;
+  container-type: inline-size;
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 8px solid var(--pc);
   border-radius: var(--r-lg);
-  padding: 10px 12px 14px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  padding: 12px 14px 16px 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "sock name setup"
+    "read read read"
+    "gauge gauge gauge"
+    "sum sum sum"
+    "src src src";
+  column-gap: 10px;
+  row-gap: 6px;
+  align-items: center;
+  align-content: start;
 }
 .probe.p2 { --pc: var(--p2); }
 .probe.p3 { --pc: var(--p3); }
@@ -279,8 +325,16 @@ main {
 .probe[data-tone="cold"] { background: var(--cold-tint); border-color: var(--cold); border-left-color: var(--pc); }
 .probe[data-tone="ember"] { border: 3px solid var(--ember); border-left: 8px solid var(--pc); }
 
-.probe-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.probe-socket {
+  grid-area: sock;
+  display: inline-grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--pc); color: #fff;
+  font: 800 0.95rem/1 var(--num);
+}
+@media (prefers-color-scheme: dark) { .probe-socket { color: #111417; } }
 .probe-name {
+  grid-area: name;
   font-size: 1.1rem;
   font-weight: 700;
   min-width: 0;
@@ -288,21 +342,24 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.probe-setup { flex: none; margin-right: -4px; }
+.probe-setup { grid-area: setup; margin-right: -4px; }
+.probe-reading { grid-area: read; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 2px; }
+.gauge { grid-area: gauge; }
+.probe-summary { grid-area: sum; }
+.probe-source { grid-area: src; }
 
-.probe-reading { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+/* The reading scales with the card: about 72 px on a phone, up to 128 px on a wide card. */
 .probe-value {
   font-family: var(--num);
   font-weight: 800;
-  font-size: clamp(3.4rem, 17vw, 4.4rem);
+  font-size: clamp(3.2rem, 20cqi, 7.5rem);
   line-height: 0.95;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
-.probe-value .unit { font-size: 0.36em; font-weight: 700; letter-spacing: 0; margin-left: 4px; color: var(--ink-2); vertical-align: 0.95em; }
-@media (min-width: 1040px) { .probe-value { font-size: 3.4rem; } }
+.probe-value .unit { font-size: 0.34em; font-weight: 700; letter-spacing: 0; margin-left: 4px; color: var(--ink-2); vertical-align: 0.95em; }
 
-.chip-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-bottom: 4px; }
+.chip-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-bottom: 6px; }
 .chip {
   display: inline-flex;
   align-items: center;
@@ -359,11 +416,51 @@ main {
 .probe[data-tone="hot"] .probe-summary { color: var(--hot); font-weight: 600; }
 .probe[data-tone="cold"] .probe-summary { color: var(--cold); font-weight: 600; }
 
-.probe.is-unplugged { padding-bottom: 12px; background: var(--surface-2); }
-.probe.is-unplugged .probe-value { display: none; }
-.probe.is-unplugged .probe-reading { justify-content: flex-start; }
-.probe.is-unplugged .chip-wrap { align-items: flex-start; padding: 0; }
-.probe.is-unplugged .rate { display: none; }
+/* Empty socket: a short muted row. */
+.probe.is-unplugged {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "sock name read setup"
+    "sock sum read setup";
+  row-gap: 0;
+  padding: 8px 10px 8px 12px;
+  border-left-width: 6px;
+  background: var(--surface-2);
+  border-style: dashed;
+  border-left-style: solid;
+}
+.probe.is-unplugged .probe-socket { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 2px var(--pc); }
+.probe.is-unplugged .probe-name { font-size: 1rem; }
+.probe.is-unplugged .probe-value,
+.probe.is-unplugged .rate,
+.probe.is-unplugged .gauge,
+.probe.is-unplugged .probe-source { display: none; }
+.probe.is-unplugged .probe-reading { margin: 0; }
+.probe.is-unplugged .chip-wrap { padding: 0; }
+.probe.is-unplugged .probe-summary { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.probe.is-unplugged .chip { padding: 3px 10px; font-size: 0.85rem; }
+
+/* No alert on an empty socket: nothing to say under the name, so keep the row to one line. */
+.probe.is-unplugged.no-summary { grid-template-areas: "sock name read setup"; }
+.probe.is-unplugged.no-summary .probe-summary { display: none; }
+
+/* Wide screens, next to live cards: a slim slot, like an empty socket on the thermometer. */
+@media (min-width: 900px) {
+  .probes:not([data-live="0"]) .probe.is-unplugged {
+    align-self: stretch;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      "sock name"
+      "read read"
+      "sum sum"
+      "setup setup";
+    row-gap: 8px;
+    padding: 12px;
+  }
+  .probes:not([data-live="0"]) .probe.is-unplugged .probe-summary { white-space: normal; }
+  .probes:not([data-live="0"]) .probe.is-unplugged .probe-setup { align-self: end; justify-self: stretch; margin: 0; }
+}
 
 .devtab.is-stale .devtab-reading { color: var(--idle); text-decoration: line-through; text-decoration-thickness: 1px; }
 .probe.is-stale .probe-value { color: var(--idle); }
@@ -380,16 +477,11 @@ main {
 .block {
   background: var(--surface);
   border-radius: var(--r-lg);
-  padding: 16px var(--pad);
+  padding: clamp(14px, 1.4vw, 22px);
   min-width: 0;
 }
+.block > h2, .block-head h2 { font-size: 1.1rem; }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-
-.lower { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 900px) {
-  .lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .lower > .block:nth-child(2) { grid-row: span 2; grid-column: 2; }
-}
 
 .seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-md); padding: 3px; gap: 2px; }
 .seg-btn {
@@ -402,18 +494,27 @@ main {
 .chart-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 8px; }
 .chart-tools .sub { flex: 1 1 200px; }
 
-.readout {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
-  min-height: 2.6em; margin: 10px 0 4px;
-  font-size: 0.95rem; font-variant-numeric: tabular-nums;
+/* Legend doubles as the readout: values follow the cursor, else show the latest reading. */
+.chart-key {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 6px 16px; margin: 12px 0 8px;
 }
-.readout-time { font-weight: 700; }
-.readout-item { display: inline-flex; align-items: center; gap: 6px; }
-.readout-swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--pc); }
+.legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.95rem; }
+.legend-item { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.legend-line { flex: none; width: 18px; height: 4px; border-radius: 2px; background: var(--pc); }
+.legend-name { color: var(--ink-2); }
+.legend-val { font-weight: 750; min-width: 4.2em; }
+.legend-extra { font-size: 0.85rem; color: var(--ink-2); }
+.readout { font-size: 0.88rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.chart { width: 100%; min-height: 240px; touch-action: pan-y; }
-.chart svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
-.chart-empty { padding: 80px 12px; text-align: center; color: var(--ink-2); }
+.chart-block { display: flex; flex-direction: column; }
+/* Phones: a fixed share of the screen. Wide screens: fill the height beside the side column, within limits. */
+.chart { position: relative; flex: 1 1 auto; width: 100%; height: clamp(220px, 40vh, 460px); touch-action: pan-y; }
+@media (min-width: 1024px) {
+  .chart { height: auto; min-height: clamp(260px, 42vh, 520px); max-height: 72vh; }
+}
+.chart svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+.chart-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; color: var(--ink-2); }
 
 .p1 { --pc: var(--p1); }
 .p2 { --pc: var(--p2); }
@@ -430,10 +531,6 @@ main {
 .chart .cursor { stroke: var(--ink); stroke-width: 1.5; }
 .chart .cursor-dot { fill: var(--pc); stroke: var(--surface); stroke-width: 2; }
 
-.legend { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.95rem; }
-.legend-item { display: flex; align-items: center; gap: 10px; }
-.legend-line { flex: none; width: 24px; height: 4px; border-radius: 2px; background: var(--pc); }
-
 .cook-text { margin-top: 8px; font-size: 1.05rem; font-weight: 600; }
 .cook-text + .sub { margin-top: 4px; }
 
@@ -443,15 +540,18 @@ main {
   padding: 12px 0; border-top: 1px solid var(--line);
 }
 .hist-item:first-child { border-top: 0; }
-.hist-item[aria-current="true"] .hist-date::before {
-  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--ink); margin-right: 8px; vertical-align: 1px;
-}
 .hist-main { min-width: 0; flex: 1 1 180px; }
 .hist-date { font-weight: 700; }
 .hist-meta { color: var(--ink-2); font-size: 0.92rem; }
 .hist-actions { display: flex; gap: 8px; }
 .history .empty { color: var(--ink-2); padding: 8px 0; }
+.history.is-all { max-height: 60vh; overflow: auto; overscroll-behavior: contain; }
+.viewing {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
+  border: 2px solid var(--ink); border-radius: var(--r-md); font-weight: 700; white-space: nowrap;
+}
+.viewing::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.hist-more { margin-top: 10px; width: 100%; }
 
 .diag summary {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -621,9 +721,10 @@ input[aria-invalid="true"] { border-color: var(--bad); background: var(--hot-tin
 .devtab[data-tone="ember"], .devtab[data-tone="bad"] { border-color: var(--ember); }
 .devtab[data-tone="bad"] { border-color: var(--bad); }
 .devtab-readings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.devtab { container-type: inline-size; }
 .devtab-reading {
-  font-family: var(--num); font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums;
-  padding-left: 7px; border-left: 4px solid var(--pc); line-height: 1.2;
+  font-family: var(--num); font-weight: 800; font-size: clamp(0.9rem, 7.5cqi, 1.2rem); font-variant-numeric: tabular-nums;
+  padding-left: 6px; border-left: 4px solid var(--pc); line-height: 1.2; min-width: 0; overflow: hidden; white-space: nowrap;
 }
 .devtab-reading.is-empty { color: var(--idle); font-weight: 600; }
 

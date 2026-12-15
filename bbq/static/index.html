@@ -26,7 +26,7 @@
     <p id="bar-meta" class="bar-meta"></p>
   </header>
 
-  <main id="main">
+  <main id="main" class="dash">
     <section id="alerts" class="alerts" aria-label="Needs your attention"></section>
 
     <nav id="devtabs" class="devtabs" aria-label="Thermometers" hidden></nav>
@@ -52,12 +52,14 @@
         <button id="btn-live" class="btn btn-quiet" type="button" hidden>Back to this cook</button>
         <a id="chart-csv" class="btn btn-quiet" hidden>Download CSV</a>
       </div>
-      <div id="readout" class="readout"></div>
+      <div class="chart-key">
+        <ul id="legend" class="legend" aria-label="Chart key"></ul>
+        <p id="readout" class="readout"></p>
+      </div>
       <div id="chart" class="chart"></div>
-      <ul id="legend" class="legend" aria-label="Chart key"></ul>
     </section>
 
-    <div class="lower">
+    <div class="side">
       <section id="cook-block" class="block" aria-labelledby="cook-title">
         <h2 id="cook-title">Cook</h2>
         <p id="cook-text" class="cook-text"></p>
@@ -71,6 +73,7 @@
       <section class="block" aria-labelledby="hist-title">
         <h2 id="hist-title">Past cooks</h2>
         <ul id="history" class="history"></ul>
+        <button id="hist-more" class="btn btn-quiet hist-more" type="button" aria-controls="history" hidden></button>
       </section>
 
       <section class="block" aria-labelledby="diag-title">
