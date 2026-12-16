@@ -131,6 +131,7 @@ def feed(e, start, end, probes, step=10):
 def test_range_low_then_back_in_range():
     e = engine()
     e.configure(1, "range", low=100, high=150)
+    feed(e, -10, -10, reading(120.0, probe=1))  # the grill got up to temperature
     assert feed(e, 0, 110, reading(90.0, probe=1)) == []  # lid open, within grace
     [n] = feed(e, 120, 120, reading(91.0, probe=1))
     assert n.key == "range:1" and n.priority == 4
@@ -171,6 +172,7 @@ def test_range_timer_restarts_after_data_gap_or_unplug():
     # Review finding #8: the 2 min must be continuous out-of-range readings.
     e = engine()
     e.configure(1, "range", low=100, high=150)
+    feed(e, -10, -10, reading(120.0, probe=1))
     feed(e, 0, 60, reading(90.0, probe=1))
     assert feed(e, 180, 180, reading(90.0, probe=1)) == []  # 120 s gap in the data
     assert feed(e, 190, 290, reading(90.0, probe=1)) == []
@@ -178,6 +180,7 @@ def test_range_timer_restarts_after_data_gap_or_unplug():
 
     e = engine()
     e.configure(1, "range", low=100, high=150)
+    feed(e, -10, -10, reading(120.0, probe=1))
     feed(e, 0, 60, reading(90.0, probe=1))
     feed(e, 70, 70, reading(None, probe=1))  # unplugged
     assert feed(e, 80, 190, reading(90.0, probe=1)) == []
@@ -197,9 +200,11 @@ def test_range_status_in_snapshot():
     e = engine()
     e.configure(1, "range", low=100, high=150)
     e.on_reading(0, (90.0, None, None, None), True)
-    assert e.snapshot(0)["probes"][0]["range_status"] == "low"
+    assert e.snapshot(0)["probes"][0]["range_status"] == "heating"
     e.on_reading(1, (120.0, None, None, None), True)
     assert e.snapshot(1)["probes"][0]["range_status"] == "ok"
+    e.on_reading(1.5, (90.0, None, None, None), True)
+    assert e.snapshot(1.5)["probes"][0]["range_status"] == "low"
     e.on_reading(2, (None, None, None, None), True)
     assert e.snapshot(2)["probes"][0]["range_status"] is None
     assert e.snapshot(2)["probes"][1]["range_status"] is None  # mode off
@@ -494,3 +499,39 @@ def test_no_heads_up_when_not_rising_right_now():
     unknown = {**info(66.0, eta=300, rate=1.5), "recent_rate": None}  # too little recent data
     assert e.on_trends(1, trends(2, unknown), True) == []
     assert len(e.on_trends(2, trends(2, info(66.0, eta=300, rate=1.5, recent=0.4)), True)) == 1
+
+
+def test_no_too_low_alert_while_the_grill_heats_up():
+    # Found while making the README screenshots: every cook with a pit range
+    # paged "too low" 2 minutes after lighting.
+    e = engine()
+    e.configure(1, "range", low=107, high=135)
+    t, notices = 0, []
+    for temp in range(20, 107):  # 1 °C every 10 s: about 15 minutes of heating
+        notices += e.on_reading(t, reading(float(temp), probe=1), True)
+        t += 10
+    assert notices == []
+    assert e.snapshot(t)["probes"][0]["range_status"] == "heating"
+    feed(e, t, t + 60, reading(115.0, probe=1))  # in range: now armed
+    [n] = feed(e, t + 70, t + 200, reading(95.0, probe=1))
+    assert n.title == "Grill too low: 95 °C"
+
+
+def test_too_hot_still_alerts_straight_away_and_min_only_heats_up_quietly():
+    e = engine()
+    e.configure(1, "range", low=100, high=150)
+    e.configure(3, "range", low=60)
+    assert keys(feed(e, 0, 120, (160.0, None, 20.0, None))) == ["range:1"]
+
+
+def test_heating_up_starts_again_with_each_cook_and_survives_a_restart():
+    e = engine()
+    e.configure(1, "range", low=100, high=150)
+    feed(e, 0, 10, reading(120.0, probe=1))
+    saved = e.runtime()
+    e2 = engine()
+    e2.configure(1, "range", low=100, high=150)
+    e2.restore_runtime(saved, 20)
+    assert len(feed(e2, 20, 150, reading(90.0, probe=1))) == 1  # still armed after restart
+    e.reset()  # new cook
+    assert feed(e, 200, 400, reading(90.0, probe=1)) == []

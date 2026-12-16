@@ -1,7 +1,7 @@
 [project]
 name = "bbq"
 version = "0.1.0"
-description = "Standalone Raspberry Pi gateway for the Inkbird IBT-4XS BBQ thermometer"
+description = "Standalone Raspberry Pi gateway for Inkbird IBT-4XS / IBT-4XC BBQ thermometers"
 requires-python = ">=3.11"
 dependencies = [
     "bleak>=3.1,<4",

@@ -1,5 +1,5 @@
 [Unit]
-Description=BBQ thermometer gateway (Inkbird IBT-4XS)
+Description=BBQ thermometer gateway (Inkbird IBT-4XS / IBT-4XC)
 Wants=bluetooth.service network-online.target time-sync.target
 After=bluetooth.service network-online.target time-sync.target
 

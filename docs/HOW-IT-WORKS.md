@@ -2,10 +2,11 @@
 
 This explains what happens inside the Pi, from the thermometer's radio
 broadcast to the alert on your phone. For installing and everyday use, see the
-[README](../README.md).
+[README](../README.md). "IBT-4X" below means the IBT-4XS and IBT-4XC, which use
+the same broadcast.
 
 ```
-IBT-4XS ──BLE broadcast──► sources.py ──► decoder.py ──► gateway.py ──► device.py (one per thermometer)
+IBT-4X  ──BLE broadcast──► sources.py ──► decoder.py ──► gateway.py ──► device.py (one per thermometer)
                            (scanner)      (bytes→°C)     (routing,        ├─ cook.py    cook start / end
                                                           registration)   ├─ trend.py   rise rate, ready at
                                                                           ├─ alerts.py  rules → notices
@@ -23,7 +24,7 @@ asyncio loop. Two things drive it:
 
 ## 1. Listening to the thermometer
 
-The IBT-4XS broadcasts its four probe readings openly, several times a second,
+The IBT-4XS and IBT-4XC broadcast their four probe readings openly, several times a second,
 to anything listening. The Pi never connects to it or pairs with it, and
 changes nothing on it. It only listens (passive BLE scanning with BlueZ via
 `bleak`, in `sources.py`).
@@ -37,13 +38,13 @@ changes nothing on it. It only listens (passive BLE scanning with BlueZ via
 | 4–9 | the thermometer's MAC address |
 | 10–17 | four probe readings, signed 16-bit little-endian, in tenths of °C |
 
-- An empty socket reads `0xFFF6` (−1.0 °C, confirmed on your unit) or
+- An empty socket reads `0xFFF6` (−1.0 °C, confirmed on a real unit) or
   `0xFFFF`. Both mean "unplugged".
 - Readings outside −50 … 500 °C are treated as corrupt and dropped.
 - **There is no battery level.** It isn't in the broadcast, and reading it
   would need a connection, which would stop the broadcasts and lock out BBQ Go.
 
-**Start-up noise** (`device.py`). When your IBT-4XS switches on, it first
+**Start-up noise** (`device.py`). When the thermometer switches on, it first
 sends a few frames of all zeros, then about 2 seconds of 301.0 °C (its
 "above range" value) on the probes. Both are filtered out:
 - all-zero frames are always ignored
@@ -58,7 +59,7 @@ either:
   from the page), or
 - added on the page in Settings → Thermometers (saved on the Pi)
 
-Any other IBT-4XS nearby, such as a neighbour's, is ignored: no cook, no
+Any other thermometer nearby, such as a neighbour's, is ignored: no cook, no
 alerts, nothing recorded. It's only listed under "Nearby, not added" with its
 signal strength, and dropped from that list once it hasn't been heard for a
 while.
@@ -121,6 +122,10 @@ Details that prevent false alarms:
 - **Target re-arms** only if the probe falls 2 °C below the target
   (`rearm_hysteresis_c`), so a reading hovering on the line doesn't page you
   repeatedly. **Snooze** pauses repeats for 5 minutes.
+- **Range "too low"** only arms once the probe has reached its minimum in this
+  cook, so a grill that is still heating up doesn't page you (the page shows
+  "Heating up"). This is reset at each new cook and kept across a restart.
+  "Too high" arms straight away.
 - **Heads-up** also requires the probe to be rising right now (over the last
   5 minutes), so a stall after a fast rise doesn't trigger it.
 - **Drop alerts** stay quiet:

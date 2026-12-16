@@ -419,6 +419,7 @@
       }
       if (rs === 'high') return { key: 'too-hot', text: 'Too hot', tone: 'hot' };
       if (rs === 'low') return { key: 'too-cold', text: 'Too cold', tone: 'cold' };
+      if (rs === 'heating') return { key: 'heating', text: 'Heating up', tone: 'neutral' };
       if (dropping) return { key: 'dropping', text: 'Dropping', tone: 'warn' };
       return { key: 'in-range', text: 'In range', tone: 'ok' };
     }

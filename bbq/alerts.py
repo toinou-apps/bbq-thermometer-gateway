@@ -51,6 +51,9 @@ class ProbeAlert:
     out_since: float | None = None
     range_last: float | None = None  # when this probe was last in-hand for the range timer
     range_alerted: bool = False
+    # The "too low" side arms only once the probe has reached its minimum in
+    # this cook, so a grill that is still heating up doesn't page you.
+    range_low_armed: bool = False
     # heads-up / drop state. target_hit survives the 2 °C re-arm, so resting
     # meat cooling below its target is not mistaken for a problem.
     target_hit: bool = False
@@ -77,6 +80,7 @@ class ProbeAlert:
         self.out_since = None
         self.range_last = None
         self.range_alerted = False
+        self.range_low_armed = False
         self.heads_up_sent = False
         self.drop_since = None
         self.drop_alerted = False
@@ -200,6 +204,7 @@ class AlertEngine:
         """Alert state worth keeping across a restart within the same cook."""
         return [{"reached": p.reached, "acked": p.acked, "repeats": p.repeats,
                  "range_alerted": p.range_alerted, "out_side": p.out_side if p.range_alerted else None,
+                 "range_low_armed": p.range_low_armed,
                  "heads_up_sent": p.heads_up_sent, "drop_alerted": p.drop_alerted, "target_hit": p.target_hit}
                 for p in self.probes]
 
@@ -215,6 +220,8 @@ class AlertEngine:
                 state.range_alerted = True
                 state.out_side = item["out_side"]
                 state.out_since = now
+            if state.mode == "range":
+                state.range_low_armed = bool(item.get("range_low_armed")) or state.range_alerted
             if state.mode == "target":
                 state.heads_up_sent = bool(item.get("heads_up_sent"))
                 state.target_hit = bool(item.get("target_hit")) or state.reached
@@ -402,8 +409,14 @@ class AlertEngine:
         return []
 
     def _check_range(self, number: int, state: ProbeAlert, value: float, now: float) -> list[Notice]:
+        if state.low is None or value >= state.low:
+            state.range_low_armed = True
         side = ("low" if state.low is not None and value < state.low
                 else "high" if state.high is not None and value > state.high else None)
+        if side == "low" and not state.range_low_armed:
+            state.out_side = None  # still heating up
+            state.out_since = None
+            return []
         name = self._who(number)
         if side is None:
             if not state.range_alerted:
@@ -474,6 +487,8 @@ class AlertEngine:
             if state.mode == "range" and value is not None:
                 status = ("low" if state.low is not None and value < state.low
                           else "high" if state.high is not None and value > state.high else "ok")
+                if status == "low" and not state.range_low_armed:
+                    status = "heating"
             probes.append({
                 **state.config(),
                 "reached": state.reached,

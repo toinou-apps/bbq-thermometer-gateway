@@ -84,6 +84,7 @@ async def test_user_example_grill_range_and_meat_target(make_gateway):
     d.set_name(2, "  Brisket  ")
     d.set_probe_alert(1, "range", low=100, high=150)
     d.set_probe_alert(2, "target", target=70)
+    gw.on_frame(ADDR, frame(120.0, 60.0), -60)  # grill up to temperature
     for _ in range(130):
         mono.t += 1
         gw.on_frame(ADDR, frame(95.0, 69.0), -60)
