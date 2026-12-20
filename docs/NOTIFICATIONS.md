@@ -1,6 +1,6 @@
 # Phone alerts with ntfy
 
-inkbird-bbq sends its alerts ("Brisket reached 93 °C", "Grill too hot") to
+BBQ Thermometer Gateway sends its alerts ("Brisket reached 93 °C", "Grill too hot") to
 your phone through **[ntfy](https://ntfy.sh)**. ntfy is a free, open-source
 notification app. **You don't need an account, an email address or a
 password.**
@@ -91,7 +91,7 @@ It's free and made by the ntfy project. Open it once after installing.
 1. In the ntfy app, tap **+** (top right on iPhone, bottom right on Android).
 2. In **Topic name**, type or paste your topic, e.g.
    `bbq-3f9a1c0d8e7b6a5f4d3c`. It must match exactly.
-3. **Leave "Use another server" off.** inkbird-bbq uses the standard ntfy.sh
+3. **Leave "Use another server" off.** BBQ Thermometer Gateway uses the standard ntfy.sh
    server.
 4. **Android only:** tick **Instant delivery** if you see it. Alerts then
    arrive straight away, even when the phone is asleep.

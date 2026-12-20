@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/toinou-apps/inkbird-bbq"
+Homepage = "https://github.com/toinou-apps/bbq-thermometer-gateway"
 
 [project.optional-dependencies]
 test = [

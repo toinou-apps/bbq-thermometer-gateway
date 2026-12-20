@@ -1,6 +1,6 @@
 # User guide
 
-How to run a cook with inkbird-bbq. If it isn't installed yet, start with the
+How to run a cook with BBQ Thermometer Gateway. If it isn't installed yet, start with the
 **[Installation guide](INSTALL.md)**.
 
 - [The short version](#the-short-version)

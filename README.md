@@ -1,10 +1,10 @@
-<h1 align="center">🔥 inkbird-bbq</h1>
+<h1 align="center">🔥 BBQ Thermometer Gateway</h1>
 
 <p align="center">
-  <b>Watch your Inkbird BBQ thermometer from anywhere, with a small Raspberry Pi.</b><br>
+  <b>Watch your Bluetooth BBQ thermometer from anywhere, with a small Raspberry Pi.</b><br>
   Live temperatures on your phone, a "ready at" time for the meat, alerts that wake you up, and a history of every cook.<br>
   No cloud, no account, no subscription.<br>
-  <sub>Made by Antoine Debroye</sub>
+  <sub>Made by Antoine Debroye · Works with Inkbird IBT-4XS and IBT-4XC · Not affiliated with Inkbird</sub>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 
 The Inkbird **BBQ Go** app only works over Bluetooth, so you lose your
 temperatures as soon as you walk out of range. But the thermometer quietly
-broadcasts its readings to anything nearby. **inkbird-bbq** puts a small
+broadcasts its readings to anything nearby. **BBQ Thermometer Gateway** puts a small
 Raspberry Pi in the house to pick them up, and turns them into:
 
 - 📱 **A live page on any phone, tablet or computer**, at home or away.
@@ -114,8 +114,8 @@ and tells you what you should see at each step. In short:
 
    ```bash
    sudo apt update && sudo apt install -y git
-   git clone https://github.com/toinou-apps/inkbird-bbq.git
-   cd inkbird-bbq
+   git clone https://github.com/toinou-apps/bbq-thermometer-gateway.git
+   cd bbq-thermometer-gateway
    sudo ./deploy/install.sh
    ```
 
@@ -179,7 +179,7 @@ which would lock out BBQ Go. Keep spare batteries for long cooks.
 <summary><b>My Inkbird is a different model.</b></summary>
 
 Only the four-probe IBT-4XS and IBT-4XC are supported. If you have another
-model and can help test, [open an issue](https://github.com/toinou-apps/inkbird-bbq/issues).
+model and can help test, [open an issue](https://github.com/toinou-apps/bbq-thermometer-gateway/issues).
 </details>
 
 <details>
@@ -201,7 +201,7 @@ change targets: don't expose it to the internet (use Tailscale instead).
 ## Contributing
 
 Bug reports, test reports from other Inkbird models and Pi models, and pull
-requests are welcome. Please [open an issue](https://github.com/toinou-apps/inkbird-bbq/issues)
+requests are welcome. Please [open an issue](https://github.com/toinou-apps/bbq-thermometer-gateway/issues)
 first for bigger changes.
 
 <details>
@@ -255,4 +255,10 @@ broadcast format, [ntfy](https://ntfy.sh) for free push notifications, and
 
 [MIT](LICENSE) © 2026 Antoine Debroye. Free to use, change and share.
 
-Not affiliated with or endorsed by Inkbird.
+## Trademarks
+
+Inkbird, BBQ Go and the names of Inkbird products (such as IBT-4XS and
+IBT-4XC) are trademarks of their owner, the company behind Inkbird products.
+BBQ Thermometer Gateway is an independent, unofficial project. It is not
+made by, affiliated with, sponsored or endorsed by Inkbird. Those names are
+used only to say which thermometers it works with.
