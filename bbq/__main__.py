@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import signal
 import sys
 
@@ -16,6 +17,7 @@ from .notify import HealthPinger, Notifier
 from .config import DeviceConfig
 from .sources import SIM_NAMES, ReplayError, run_ble, run_replay, run_simulator, sim_address
 from .store import Store
+from .updater import Updater, github_latest
 from .web import make_app
 
 log = logging.getLogger("bbq")
@@ -35,6 +37,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--speed", type=float, default=None,
                    help="replay/simulation speed factor (default 1 for replay, 60 for simulate)")
     p.add_argument("--log-level", default="INFO")
+    p.add_argument("--pretend-update", metavar="VERSION", help=argparse.SUPPRESS)
     return p.parse_args(argv)
 
 
@@ -51,7 +54,20 @@ async def run(args: argparse.Namespace) -> None:
     if args.simulate and args.devices > 1 and not cfg.devices:
         cfg.devices = [DeviceConfig(SIM_NAMES[i], sim_address(i)) for i in range(args.devices)]
     store = Store(cfg.storage.path)
-    gateway = Gateway(cfg, store, Notifier(cfg.ntfy), HealthPinger(cfg.healthchecks), source=source)
+    state_dir = os.path.dirname(os.path.abspath(cfg.storage.path))
+    if args.pretend_update:
+        # Page testing: offer this version as if GitHub had it; "installing" only writes the request file.
+        release = {"tag_name": args.pretend_update, "name": f"Version {args.pretend_update}",
+                   "body": "Pretend release for testing the update card.", "html_url": "https://github.com"}
+
+        async def fake_latest():
+            return release
+
+        updater = Updater(cfg.updates, state_dir, fetch=fake_latest, installer_present=lambda: True)
+    else:
+        updater = Updater(cfg.updates, state_dir, fetch=github_latest if source == "ble" else None)
+    gateway = Gateway(cfg, store, Notifier(cfg.ntfy), HealthPinger(cfg.healthchecks), source=source,
+                      updater=updater)
     if not cfg.ntfy.enabled:
         log.warning("ntfy topic not set: alerts will only show on the web page")
 

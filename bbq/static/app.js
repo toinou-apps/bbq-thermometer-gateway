@@ -658,6 +658,22 @@
         actions: []
       });
     }
+    var up = s.update || {};
+    var job = up.job || {};
+    if (up.requested || job.state === 'running') {
+      out.push({
+        key: 'update', tone: 'info', title: 'Updating the Pi' + (job.version ? ' to ' + job.version : ''),
+        detail: 'This page reconnects by itself when it\u2019s done, usually within a few minutes.',
+        actions: []
+      });
+    } else if (up.available && up.latest && !anyCooking(s)) {
+      // Not during a cook: nothing to do about it then, and it would only add noise.
+      out.push({
+        key: 'update', tone: 'info', title: 'Update available: ' + up.latest.version,
+        detail: 'You have ' + up.current + '. Install it from Settings when you\u2019re not cooking.',
+        actions: [{ id: 'update', label: 'See update' }]
+      });
+    }
     out.sort(function (a, b) { return TONE_RANK[a.tone] - TONE_RANK[b.tone]; });
     return out;
   }

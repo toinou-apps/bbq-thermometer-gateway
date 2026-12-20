@@ -113,6 +113,13 @@ class HealthchecksConfig:
         return match.group(0) if match else ""
 
 
+@dataclass
+class UpdatesConfig:
+    # Look for a newer release on GitHub and offer it in Settings.
+    check: bool = True
+    check_hours: int = 12
+
+
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 
@@ -125,6 +132,7 @@ class Config:
     alerts: AlertConfig = field(default_factory=AlertConfig)
     ntfy: NtfyConfig = field(default_factory=NtfyConfig)
     healthchecks: HealthchecksConfig = field(default_factory=HealthchecksConfig)
+    updates: UpdatesConfig = field(default_factory=UpdatesConfig)
     probe_names: list[str] = field(default_factory=lambda: [f"Probe {i + 1}" for i in range(PROBE_COUNT)])
     # Named thermometers. Empty: lock onto the first IBT-4XS heard.
     devices: list[DeviceConfig] = field(default_factory=list)
@@ -164,7 +172,7 @@ def parse(data: dict[str, Any]) -> Config:
     sections = {
         "thermometer": ThermometerConfig, "web": WebConfig, "storage": StorageConfig,
         "cook": CookConfig, "alerts": AlertConfig, "ntfy": NtfyConfig,
-        "healthchecks": HealthchecksConfig,
+        "healthchecks": HealthchecksConfig, "updates": UpdatesConfig,
     }
     unknown = set(data) - set(sections) - {"probes", "thermometers"}
     if unknown:
@@ -191,6 +199,8 @@ def parse(data: dict[str, Any]) -> Config:
         raise ConfigError("[healthchecks] ping_url must contain the check UUID to allow pausing")
     if cfg.storage.sample_seconds < 1 or cfg.storage.flush_seconds < 1:
         raise ConfigError("[storage] sample_seconds and flush_seconds must be >= 1")
+    if not 1 <= cfg.updates.check_hours <= 24 * 7:
+        raise ConfigError("[updates] check_hours must be between 1 and 168")
     a = cfg.alerts
     a.units = a.units.strip().upper()
     if a.units not in ("C", "F"):

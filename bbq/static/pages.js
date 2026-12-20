@@ -443,7 +443,7 @@
   // Settings
   // ======================================================================
 
-  var S = { settings: null, loading: false, fieldSig: '', timers: {}, dirty: {}, thSig: '', nearSig: '', probeSig: '', notifySig: '', diagSig: '', addAddress: null };
+  var S = { settings: null, loading: false, fieldSig: '', timers: {}, dirty: {}, thSig: '', nearSig: '', probeSig: '', notifySig: '', diagSig: '', updateSig: '', updating: false, checkingUpdate: false, addAddress: null };
 
   // ----- Thermometers -----
 
@@ -979,6 +979,100 @@
     setText($('app-version'), s.version ? 'v' + s.version : '');
   }
 
+  // ----- Software update -----
+
+  function renderUpdate() {
+    var s = UI.state();
+    if (!s) return;
+    var up = s.update || {}, job = up.job || {}, rows = [];
+    var running = !!(up.requested || job.state === 'running');
+    var cooking = B.anyCooking(s);
+    rows.push(['This Pi', up.current || (s.version ? 'v' + s.version : 'Unknown')]);
+    if (running) {
+      rows.push(['Status', (job.message || 'Starting the update') + '\u2026', '']);
+    } else if (!up.enabled) {
+      rows.push(['Status', s.source === 'ble' ? 'Update checks are off ([updates] check = false in config.toml)'
+        : 'Not checked: the Pi is running a simulation or a replay']);
+    } else if (up.available && up.latest) {
+      rows.push(['Status', up.latest.version + ' is available', 'ok']);
+    } else if (up.checked_at && !up.error) {
+      rows.push(['Status', 'Up to date']);
+    } else if (!up.checked_at) {
+      rows.push(['Status', 'Not checked yet']);
+    }
+    if (up.error && !running) rows.push(['Last check', sentence(up.error), 'warn']);
+    else if (up.checked_at) rows.push(['Last checked', B.fmtDay(up.checked_at, s.now)]);
+    if (!running && job.state === 'failed') rows.push(['Last update', sentence(job.message || 'Failed'), 'warn']);
+    else if (!running && job.state === 'done' && job.version === up.current) rows.push(['Last update', 'Updated to ' + job.version + ' ' + B.fmtDay(job.at, s.now), 'ok']);
+    if (up.available && !up.can_install) {
+      rows.push(['How to update', 'This Pi was set up before in-app updates. Update it once by hand ' +
+        '(see the install guide, \u201cUpdate\u201d); after that you can update from here.']);
+    }
+    dlRows($('update-list'), rows, 'updateSig');
+
+    var notes = $('update-notes');
+    var showNotes = !!(up.available && up.latest && !running);
+    notes.hidden = !showNotes;
+    if (showNotes) {
+      notes.textContent = '';
+      if (up.latest.notes) notes.appendChild(document.createTextNode(up.latest.notes + ' '));
+      var a = el('a', null, 'What\u2019s new in ' + up.latest.version);
+      a.href = up.latest.url; a.target = '_blank'; a.rel = 'noopener';
+      notes.appendChild(a);
+    }
+
+    var b = $('btn-update');
+    b.hidden = !(up.available && up.can_install) || running;
+    b.disabled = !UI.conn.online || cooking || S.updating;
+    b.title = cooking ? 'Finish the cook first' : '';
+    setText(b, cooking ? 'Finish the cook to update' : 'Update to ' + (up.latest ? up.latest.version : 'latest'));
+    var c = $('btn-update-check');
+    c.hidden = !up.enabled || running;
+    c.disabled = !UI.conn.online || S.checkingUpdate;
+  }
+
+  function checkUpdate() {
+    var out = $('update-result');
+    S.checkingUpdate = true;
+    renderUpdate();
+    out.className = 'inline-result';
+    setText(out, 'Checking\u2026');
+    UI.post('/api/update/check', {}).then(function (res) {
+      var up = res.update || {};
+      out.className = 'inline-result' + (up.error ? ' tone-warn' : ' tone-ok');
+      setText(out, up.error ? sentence(up.error) : up.available ? up.latest.version + ' is available.' : 'You have the latest version.');
+    }, function (err) {
+      out.className = 'inline-result tone-warn';
+      setText(out, sentence(err.message));
+    }).then(function () {
+      S.checkingUpdate = false;
+      return UI.refreshState();
+    });
+  }
+
+  function installUpdate() {
+    var s = UI.state() || {}, up = s.update || {};
+    if (!up.latest) return;
+    var ok = window.confirm('Update the Pi to ' + up.latest.version + '?\n\nThe Pi downloads it from GitHub and installs it. ' +
+      'Readings and alerts stop for a few minutes while it does. Your settings and history are kept.');
+    if (!ok) return;
+    var out = $('update-result');
+    S.updating = true;
+    renderUpdate();
+    out.className = 'inline-result';
+    setText(out, 'Starting the update\u2026');
+    UI.post('/api/update/install', {}).then(function () {
+      out.className = 'inline-result tone-ok';
+      setText(out, 'Updating. This page reconnects by itself when it\u2019s done.');
+    }, function (err) {
+      out.className = 'inline-result tone-warn';
+      setText(out, 'Not started: ' + sentence(err.message));
+    }).then(function () {
+      S.updating = false;
+      return UI.refreshState();
+    });
+  }
+
   // ----- Units -----
 
   function renderUnits() {
@@ -1005,6 +1099,7 @@
     renderSetProbes();
     renderNotify();
     renderDiag();
+    renderUpdate();
     if (S.settings) renderSetFields();
   }
 
@@ -1029,6 +1124,8 @@
     $('cd-notes').addEventListener('input', function () { $('cd-notes').removeAttribute('aria-invalid'); updateForm(); });
     $('cd-delete').addEventListener('click', askDeleteCook);
     $('btn-test').addEventListener('click', sendTest);
+    $('btn-update').addEventListener('click', installUpdate);
+    $('btn-update-check').addEventListener('click', checkUpdate);
     each(document.querySelectorAll('#units-seg .seg-btn'), function (b) {
       b.addEventListener('click', function () { saveUnits(b.getAttribute('data-unit')); });
     });

@@ -305,7 +305,29 @@ timings, and °C or °F, can also be changed on the page in **Settings**.
 
 ## 10. Updating and uninstalling
 
-**Update** to the latest version (keeps your settings and history):
+### Update from the page (version 0.2.0 and later)
+
+When a new version is out, the page shows **Update available** (only when
+you're not cooking). Tap **See update**, or go to **Settings → Software
+update**, read what's new, and tap **Update to v…**.
+
+**You should see:** "Updating the Pi". Readings stop for a few minutes while
+the Pi downloads and installs the new version from GitHub, then the page
+reloads by itself. Your settings and history are kept.
+
+- The button only works when **no cook is running**, so an update never
+  interrupts a cook.
+- The Pi checks for new versions twice a day; **Check now** checks
+  straight away.
+- Nothing installs by itself: an update only starts when someone taps the
+  button.
+- To switch the check off, set `check = false` in the `[updates]` section of
+  the [config file](#all-other-settings).
+
+### Update by hand
+
+Needed once if your Pi was installed **before version 0.2.0** (the page then
+says "Update it once by hand"). It also works any time:
 
 ```bash
 cd ~/bbq-thermometer-gateway
@@ -317,11 +339,15 @@ If you installed before the project was renamed (December 2026), your folder
 is still called `inkbird-bbq`: use `cd ~/inkbird-bbq` instead. Updating
 still works; GitHub forwards the old address.
 
+If an update from the page fails, the card says so. The details are in
+`journalctl -u bbq-update`, and updating by hand always works.
+
 **Uninstall:**
 
 ```bash
-sudo systemctl disable --now bbq
-sudo rm -rf /opt/bbq /etc/bbq /var/lib/bbq /etc/systemd/system/bbq.service
+sudo systemctl disable --now bbq bbq-update.path
+sudo rm -rf /opt/bbq /etc/bbq /var/lib/bbq /usr/local/lib/bbq /etc/systemd/system/bbq.service \
+    /etc/systemd/system/bbq-update.service /etc/systemd/system/bbq-update.path
 sudo systemctl daemon-reload
 ```
 
