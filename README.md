@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="docs/INSTALL.md"><b>Install guide</b></a> ·
+  <a href="docs/NOTIFICATIONS.md"><b>Phone alerts</b></a> ·
   <a href="docs/USER-GUIDE.md"><b>User guide</b></a> ·
   <a href="#faq"><b>FAQ</b></a>
 </p>
@@ -119,7 +120,8 @@ and tells you what you should see at each step. In short:
    ```
 
 4. **Open `http://bbq.local:8080` on your phone**, add it to your home
-   screen, switch the thermometer on and subscribe to your alerts in ntfy.
+   screen, switch the thermometer on and subscribe to your alerts in the free
+   ntfy app ([Phone alerts guide](docs/NOTIFICATIONS.md)).
 
 Then read the **[User guide](docs/USER-GUIDE.md)** to run your first cook.
 
@@ -191,6 +193,7 @@ change targets: don't expose it to the internet (use Tailscale instead).
 ## Documentation
 
 - **[Installation guide](docs/INSTALL.md)** — what to buy, step-by-step setup, alerts, remote access, troubleshooting
+- **[Phone alerts guide](docs/NOTIFICATIONS.md)** — set up ntfy on iPhone and Android, step by step
 - **[User guide](docs/USER-GUIDE.md)** — the screens, setting up probes, alerts, history and settings
 - **[How it works inside](docs/HOW-IT-WORKS.md)** — the radio format, alert rules, the estimate and storage
 - **[All settings](config.example.toml)** — every option with its default
