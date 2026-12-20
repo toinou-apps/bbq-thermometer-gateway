@@ -463,10 +463,14 @@ async def update_check(request: web.Request) -> web.Response:
 
 async def update_install(request: web.Request) -> web.Response:
     try:
-        request.app[GATEWAY].install_update()
+        when = request.app[GATEWAY].install_update()
     except UpdateError as exc:
         return _error(str(exc), status=409)
-    return web.json_response({"ok": True})
+    return web.json_response({"ok": True, "when": when})
+
+
+async def update_cancel(request: web.Request) -> web.Response:
+    return web.json_response({"ok": True, "changed": request.app[GATEWAY].updater.cancel_after_cook()})
 
 
 async def _revalidate_static(request: web.Request, response: web.StreamResponse) -> None:
@@ -519,6 +523,7 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     r.add_post("/api/test-notification", test_notification)
     r.add_post("/api/update/check", update_check)
     r.add_post("/api/update/install", update_install)
+    r.add_post("/api/update/cancel", update_cancel)
     if STATIC.exists():
         r.add_static("/static", STATIC)
     return app

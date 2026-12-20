@@ -307,20 +307,21 @@ timings, and °C or °F, can also be changed on the page in **Settings**.
 
 ### Update from the page (version 0.2.0 and later)
 
-When a new version is out, the page shows **Update available** (only when
-you're not cooking). Tap **See update**, or go to **Settings → Pi &
-updates**, read what's new, and tap **Update to v…**.
+When a new version is out, an **Update** button appears in the top bar of
+the page. Tap it (or go to **Settings → Pi & updates**), read what's new, and
+tap **Update to v…**.
 
 **You should see:** "Updating the Pi". Readings stop for a few minutes while
 the Pi downloads and installs the new version from GitHub, then the page
 reloads by itself. Your settings and history are kept.
 
-- The button only works when **no cook is running**, so an update never
-  interrupts a cook.
+- **During a cook** the button reads **Update when this cook ends**. Nothing
+  changes during the cook; as soon as you end it (or it ends by itself) the
+  Pi installs the update. The top bar shows **Planned** until then, and
+  **Don't update after the cook** cancels it.
 - The Pi checks for new versions twice a day; **Check now** checks
   straight away.
-- Nothing installs by itself: an update only starts when someone taps the
-  button.
+- Nothing installs unless someone taps the button.
 - To switch the check off, set `check = false` in the `[updates]` section of
   the [config file](#all-other-settings).
 

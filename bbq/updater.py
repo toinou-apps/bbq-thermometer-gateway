@@ -38,6 +38,8 @@ REQUEST_FILE = "update-request"
 STATUS_FILE = "update-status.json"
 # When this Pi first ran each version: the "updated on" date in Settings.
 INSTALLED_FILE = "installed.json"
+# "Update when this cook ends": kept on disk so a restart during the cook doesn't lose it.
+AFTER_COOK_FILE = "update-after-cook"
 # Written by deploy/install.sh; without it there is no root job to ask.
 INSTALLER_UNIT = "/etc/systemd/system/bbq-update.path"
 FIRST_CHECK_DELAY = 30.0
@@ -231,7 +233,33 @@ class Updater:
         job = self.job()
         return self.requested or bool(job and job["state"] == "running")
 
-    def request_install(self, cooking: bool) -> None:
+    @property
+    def after_cook(self) -> bool:
+        return (self.dir / AFTER_COOK_FILE).exists()
+
+    def cancel_after_cook(self) -> bool:
+        try:
+            (self.dir / AFTER_COOK_FILE).unlink()
+        except FileNotFoundError:
+            return False
+        log.info("update after the cook cancelled")
+        return True
+
+    def install_if_waiting(self, cooking: bool) -> None:
+        """Called every second: start an update that was waiting for the cook to end."""
+        if cooking or not self.after_cook or self.latest is None:
+            return  # still cooking, nothing waiting, or not checked since a restart yet
+        self.cancel_after_cook()
+        if not self.available:
+            return  # already on the latest version (updated by hand meanwhile)
+        try:
+            self.request_install(cooking=False)
+        except UpdateError as exc:
+            self.error = f"The update planned after the cook didn't start: {exc}"
+            log.warning("%s", self.error)
+
+    def request_install(self, cooking: bool) -> str:
+        """Start the update now, or when the cook ends ("now" or "after_cook")."""
         if not self._installer_present():
             raise UpdateError("This Pi was installed before in-app updates existed. "
                               "Update it once by hand (see the install guide); after that, this button works.")
@@ -240,13 +268,17 @@ class Updater:
         if not self.available:
             raise UpdateError("There is no newer version to install.")
         if cooking:
-            raise UpdateError("Finish or end the cook first: updating restarts the Pi's service for a few minutes.")
+            (self.dir / AFTER_COOK_FILE).write_text(json.dumps({"version": self.latest["version"] if self.latest else None,
+                                                                "at": self._wall()}))
+            log.info("update planned for when the cook ends")
+            return "after_cook"
         payload = {"version": self.latest["version"] if self.latest else None, "at": self._wall()}
         path = self.dir / REQUEST_FILE
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload))
         tmp.replace(path)
         log.info("update to %s requested", payload["version"])
+        return "now"
 
     def status(self) -> dict[str, Any]:
         return {
@@ -259,5 +291,6 @@ class Updater:
             "error": self.error,
             "can_install": self._installer_present(),
             "requested": self.requested,
+            "after_cook": self.after_cook,
             "job": self.job(),
         }

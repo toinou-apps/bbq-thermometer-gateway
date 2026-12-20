@@ -1008,6 +1008,8 @@
     } else if (!up.enabled) {
       rows.push(['Status', s.source === 'ble' ? 'Update checks are off ([updates] check = false in config.toml)'
         : 'Not checked: the Pi is running a simulation or a replay']);
+    } else if (up.after_cook && up.latest) {
+      rows.push(['Status', 'Updates to ' + up.latest.version + ' by itself when the cook ends', 'ok']);
     } else if (up.available && up.latest) {
       rows.push(['Status', up.latest.version + ' is available', 'ok']);
     } else if (up.checked_at && !up.error) {
@@ -1037,10 +1039,13 @@
     }
 
     var b = $('btn-update');
-    b.hidden = !(up.available && up.can_install) || running;
-    b.disabled = !UI.conn.online || cooking || S.updating;
-    b.title = cooking ? 'Finish the cook first' : '';
-    setText(b, cooking ? 'Finish the cook to update' : 'Update to ' + (up.latest ? up.latest.version : 'latest'));
+    b.hidden = !(up.available && up.can_install) || running || !!up.after_cook;
+    b.disabled = !UI.conn.online || S.updating;
+    b.title = cooking ? 'The cook carries on; the Pi updates as soon as it ends' : '';
+    setText(b, cooking ? 'Update when this cook ends' : 'Update to ' + (up.latest ? up.latest.version : 'latest'));
+    var x = $('btn-update-cancel');
+    x.hidden = !up.after_cook || running;
+    x.disabled = !UI.conn.online;
     var c = $('btn-update-check');
     c.hidden = !up.enabled || running;
     c.disabled = !UI.conn.online || S.checkingUpdate;
@@ -1068,17 +1073,24 @@
   function installUpdate() {
     var s = UI.state() || {}, up = s.update || {};
     if (!up.latest) return;
-    var ok = window.confirm('Update the Pi to ' + up.latest.version + '?\n\nThe Pi downloads it from GitHub and installs it. ' +
-      'Readings and alerts stop for a few minutes while it does. Your settings and history are kept.');
+    var later = B.anyCooking(s);
+    var ok = window.confirm(later
+      ? 'Update the Pi to ' + up.latest.version + ' when this cook ends?\n\nNothing changes during the cook. ' +
+        'When you end it (or it ends by itself), the Pi installs the update, which takes a few minutes. ' +
+        'Your settings and history are kept.'
+      : 'Update the Pi to ' + up.latest.version + '?\n\nThe Pi downloads it from GitHub and installs it. ' +
+        'Readings and alerts stop for a few minutes while it does. Your settings and history are kept.');
     if (!ok) return;
     var out = $('update-result');
     S.updating = true;
     renderUpdate();
     out.className = 'inline-result';
     setText(out, 'Starting the update\u2026');
-    UI.post('/api/update/install', {}).then(function () {
+    UI.post('/api/update/install', {}).then(function (res) {
       out.className = 'inline-result tone-ok';
-      setText(out, 'Updating. This page reconnects by itself when it\u2019s done.');
+      setText(out, res && res.when === 'after_cook'
+        ? 'Planned. The Pi updates by itself when the cook ends.'
+        : 'Updating. This page reconnects by itself when it\u2019s done.');
     }, function (err) {
       out.className = 'inline-result tone-warn';
       setText(out, 'Not started: ' + sentence(err.message));
@@ -1086,6 +1098,17 @@
       S.updating = false;
       return UI.refreshState();
     });
+  }
+
+  function cancelUpdate() {
+    var out = $('update-result');
+    UI.post('/api/update/cancel', {}).then(function () {
+      out.className = 'inline-result';
+      setText(out, 'The Pi won\u2019t update after the cook. You can update any time from here.');
+    }, function (err) {
+      out.className = 'inline-result tone-warn';
+      setText(out, sentence(err.message));
+    }).then(function () { return UI.refreshState(); });
   }
 
   // ----- Units -----
@@ -1142,6 +1165,7 @@
     $('btn-test').addEventListener('click', sendTest);
     $('btn-update').addEventListener('click', installUpdate);
     $('btn-update-check').addEventListener('click', checkUpdate);
+    $('btn-update-cancel').addEventListener('click', cancelUpdate);
     each(document.querySelectorAll('#units-seg .seg-btn'), function (b) {
       b.addEventListener('click', function () { saveUnits(b.getAttribute('data-unit')); });
     });

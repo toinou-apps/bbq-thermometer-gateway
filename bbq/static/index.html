@@ -85,6 +85,10 @@
         <svg class="icon" aria-hidden="true"><use id="fs-icon" href="#i-expand"/></svg>
         <span id="fs-text" class="conn-text">Full screen</span>
       </button>
+      <a id="upd-chip" class="conn-item upd-chip" href="#/settings/update" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+        <span id="upd-text" class="upd-text">Update</span>
+      </a>
       <a id="conn" class="conn" href="#/settings/connection" aria-label="Connection">
         <span id="conn-bt" class="conn-item" data-level="0" data-state="wait">
           <svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg>
@@ -373,6 +377,7 @@
             <p id="update-notes" class="help update-notes" hidden></p>
             <div class="btn-row">
               <button id="btn-update" class="btn btn-primary" type="button" hidden>Update now</button>
+              <button id="btn-update-cancel" class="btn btn-quiet" type="button" hidden>Don’t update after the cook</button>
               <button id="btn-update-check" class="btn btn-quiet" type="button">Check now</button>
             </div>
             <p id="update-result" class="inline-result" role="status"></p>

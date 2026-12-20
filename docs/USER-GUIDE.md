@@ -219,9 +219,10 @@ Settings has four tabs at the top:
 **Pi & updates**
 - **About:** the version the Pi runs, when it was last updated, and links to
   the project page on GitHub, these guides, and where to report a problem.
-- **Software update:** whether a newer version is out. **Update to v…**
-  installs it in a few minutes, keeping your settings and history. It only
-  works when no cook is running. See
+- **Software update:** whether a newer version is out (an **Update** button
+  also shows in the top bar). **Update to v…** installs it in a few minutes,
+  keeping your settings and history. During a cook it reads **Update when
+  this cook ends**: the Pi then updates by itself once the cook is over. See
   [Updating](INSTALL.md#10-updating-and-uninstalling).
 - **Connection:** the state of the Pi, Bluetooth and each thermometer, useful
   when something isn't working.

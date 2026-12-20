@@ -299,6 +299,10 @@ class Gateway:
                 device.tick()
             except Exception:
                 log.exception("%s: tick failed", device.name)
+        try:
+            self.updater.install_if_waiting(self._any_cook())
+        except Exception:
+            log.exception("planned update failed")
         for address, (seen, _) in list(self.unknown.items()):
             if now - seen > UNKNOWN_FORGET_SECONDS:
                 del self.unknown[address]
@@ -338,9 +342,11 @@ class Gateway:
     async def check_update(self) -> None:
         await self.updater.check_now()
 
-    def install_update(self) -> None:
-        """Ask the root job to install the latest release. UpdateError says why not."""
-        self.updater.request_install(cooking=self._any_cook())
+    def install_update(self) -> str:
+        """Ask the root job to install the latest release, now or once no cook is running.
+
+        Returns "now" or "after_cook"; UpdateError says why not."""
+        return self.updater.request_install(cooking=self._any_cook())
 
     def cook_summary(self, cook: dict[str, Any]) -> dict[str, Any]:
         """A cook for the History page: thermometer, names, stats."""

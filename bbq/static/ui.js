@@ -312,6 +312,7 @@
     document.body.classList.toggle('is-offline', !conn.online);
     renderBar(alerts);
     renderConn();
+    renderUpdateChip();
     renderAlerts(alerts);
     if (!state) return;
     renderTabs(alerts);
@@ -388,6 +389,23 @@
   }
 
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  // The top bar's Update button: a newer version, one planned for after the cook, or one running.
+  function renderUpdateChip() {
+    var chip = $('upd-chip'), up = (state && state.update) || {}, job = up.job || {};
+    var running = !!(up.requested || job.state === 'running');
+    var ver = up.latest ? up.latest.version : '';
+    var st = running ? 'running' : up.after_cook ? 'planned' : up.available && up.latest ? 'available' : '';
+    chip.hidden = !st || !conn.online && st !== 'running';
+    if (chip.hidden) return;
+    setAttr(chip, 'data-state', st);
+    setText($('upd-text'), st === 'running' ? 'Updating' : st === 'planned' ? 'Planned' : 'Update');
+    var long = st === 'running' ? 'Updating the Pi' + (job.version ? ' to ' + job.version : '')
+      : st === 'planned' ? 'The Pi updates to ' + ver + ' when the cook ends'
+      : 'Update available: ' + ver + '. Tap to see it.';
+    setAttr(chip, 'title', long);
+    setAttr(chip, 'aria-label', long);
+  }
 
   function renderConn() {
     var bt = $('conn-bt'), pi = $('conn-pi');

@@ -49,7 +49,7 @@ async def test_newer_release_is_available(tmp_path):
     assert s["latest"]["version"] == "v0.10.0" and s["latest"]["notes"] == "Faster charts."
     assert s["current"] == "v0.2.0" and s["checked_at"] == 1_765_800_000.0 and s["error"] is None
     assert set(s) == {"enabled", "current", "installed_at", "latest", "available", "checked_at", "error", "can_install",
-                      "requested", "job"}
+                      "requested", "after_cook", "job"}
 
 
 @pytest.mark.parametrize("tag", ["v0.2.0", "v0.1.9", "nightly"])
@@ -106,11 +106,11 @@ async def test_request_install_rules(tmp_path):
 
     up = make_updater(tmp_path, release())
     await up.check()
-    with pytest.raises(UpdateError, match="cook"):
-        up.request_install(cooking=True)
-    assert not (tmp_path / REQUEST_FILE).exists()
+    assert up.request_install(cooking=True) == "after_cook"  # waits for the cook to end
+    assert not (tmp_path / REQUEST_FILE).exists() and up.status()["after_cook"]
+    assert up.cancel_after_cook() and not up.after_cook and not up.cancel_after_cook()
 
-    up.request_install(cooking=False)
+    assert up.request_install(cooking=False) == "now"
     assert json.loads((tmp_path / REQUEST_FILE).read_text())["version"] == "v0.3.0"
     assert up.requested and up.busy and up.status()["requested"]
     with pytest.raises(UpdateError, match="already"):
@@ -180,12 +180,43 @@ async def test_web_check_and_install(client, tmp_path):
     await client.post(f"/api/devices/{DEV}/cook/start", json={}, headers=H)
     assert dev(client.gw).tracker.active
     resp = await client.post("/api/update/install", json={}, headers=H)
-    assert resp.status == 409 and "cook" in (await resp.json())["error"]
+    assert resp.status == 200 and (await resp.json())["when"] == "after_cook"
+    client.gw.tick()
+    assert not (tmp_path / REQUEST_FILE).exists()  # still cooking
 
+    resp = await client.post("/api/update/cancel", json={}, headers=H)
+    assert (await resp.json())["changed"] is True
+    await client.post("/api/update/install", json={}, headers=H)
     await client.post(f"/api/devices/{DEV}/cook/end", json={}, headers=H)
+    client.gw.tick()  # the cook ended: the planned update starts by itself
+    assert (tmp_path / REQUEST_FILE).exists() and not client.gw.updater.after_cook
+
+    (tmp_path / REQUEST_FILE).unlink()
     resp = await client.post("/api/update/install", json={}, headers=H)
-    assert resp.status == 200
+    assert resp.status == 200 and (await resp.json())["when"] == "now"
     assert (tmp_path / REQUEST_FILE).exists()
+
+
+async def test_planned_update_waits_for_a_check_after_restart(tmp_path):
+    up = make_updater(tmp_path, release())
+    await up.check()
+    up.request_install(cooking=True)
+    again = make_updater(tmp_path, release())  # the Pi restarted during the cook
+    again.install_if_waiting(cooking=False)
+    assert again.after_cook and not (tmp_path / REQUEST_FILE).exists()  # not checked yet: wait
+    await again.check()
+    again.install_if_waiting(cooking=False)
+    assert not again.after_cook and (tmp_path / REQUEST_FILE).exists()
+
+
+async def test_planned_update_that_is_no_longer_needed(tmp_path):
+    up = make_updater(tmp_path, release())
+    await up.check()
+    up.request_install(cooking=True)
+    done = make_updater(tmp_path, release("v0.3.0"), current="0.3.0")  # updated by hand meanwhile
+    await done.check()
+    done.install_if_waiting(cooking=False)
+    assert not done.after_cook and not (tmp_path / REQUEST_FILE).exists() and done.error is None
 
 
 async def test_default_gateway_never_goes_online(make_gateway):
