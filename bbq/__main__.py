@@ -12,6 +12,7 @@ import sys
 from aiohttp import web
 
 from . import config as config_mod
+from .cook import read_boot_id
 from .gateway import Gateway
 from .notify import HealthPinger, Notifier
 from .config import DeviceConfig
@@ -67,6 +68,7 @@ async def run(args: argparse.Namespace) -> None:
     else:
         updater = Updater(cfg.updates, state_dir, fetch=github_latest if source == "ble" else None)
     gateway = Gateway(cfg, store, Notifier(cfg.ntfy), HealthPinger(cfg.healthchecks), source=source,
+                      boot_id=read_boot_id(),
                       updater=updater)
     if not cfg.ntfy.enabled:
         log.warning("ntfy topic not set: alerts will only show on the web page")

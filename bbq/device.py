@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 STARTUP_SECONDS = 10.0
 OVER_RANGE_C = 301.0
 
+# An ended cook can be resumed for this long after it ended.
+RESUME_WINDOW_SECONDS = 12 * 3600
+# A cook that started by itself offers to fold back into the last one for this long.
+RESUME_OFFER_SECONDS = 3600
+
 
 def device_id(address: str) -> str:
     """Stable id for URLs and settings: the address without separators."""
@@ -47,6 +52,7 @@ class Device:
         wall: Callable[[], float],
         notify: Callable[[list[Notice]], None],
         cook_changed: Callable[[], None],
+        boot_id: str | None = None,
     ):
         self.cfg = cfg
         self.store = store
@@ -64,6 +70,16 @@ class Device:
         self.cook_id: int | None = active["id"] if active else None
         self.cook_started_at: float | None = active["started_at"] if active else None
         self.tracker = CookTracker(cfg.cook, clock(), active=active is not None)
+        # After End cook, a new cook waits until the thermometer has been off. That hold
+        # survives a restart of the service (an update) but not a reboot (a power cut),
+        # where the silence can't be measured and missing a cook's alerts would be worse.
+        self.boot_id = boot_id
+        hold = self._get("end_hold")
+        if not active and boot_id and isinstance(hold, dict) and hold.get("boot") == boot_id:
+            self.tracker.blocked = True
+        # The cook that started by itself, which may be folded into the last one.
+        self._auto_cook: int | None = None
+        self._resume_dismissed: int | None = None
 
         saved_names = self._get("probe_names")
         self.names: list[str] = (list(saved_names) if isinstance(saved_names, list)
@@ -244,6 +260,8 @@ class Device:
         self.tracker.started(self.clock())
         self.alerts.reset()
         self.save_runtime()
+        self._auto_cook = self.cook_id if reason == "auto" else None
+        self._set("end_hold", None)
         log.info("%s: cook %s started (%s)", self.name, self.cook_id, reason)
         self._cook_changed()
 
@@ -259,6 +277,11 @@ class Device:
         self.store.end_cook(self.cook_id, self.wall(), reason)
         log.info("%s: cook %s ended (%s)", self.name, self.cook_id, reason)
         self.tracker.ended(manual=reason == "manual")
+        if reason == "manual" and self.boot_id:
+            self._set("end_hold", {"boot": self.boot_id, "at": self.wall()})
+        # Kept so a resumed cook doesn't repeat alerts already dealt with.
+        self._set("ended_runtime", {"cook_id": self.cook_id, "probes": self.alerts.runtime()})
+        self._auto_cook = None
         self.alerts.reset()
         self._resumed_last_wall = None
         self.cook_id = None
@@ -267,6 +290,62 @@ class Device:
         self.trends = [None] * PROBE_COUNT
         self.save_runtime()
         self._cook_changed()
+        return True
+
+    def resumable(self) -> dict[str, Any] | None:
+        """The ended cook this thermometer can go back to, if any.
+
+        Not cooking: the last cook, if it ended recently. Cooking: only a cook that
+        started by itself (a power cut, the thermometer switched back on), for its
+        first hour, and the last cook if it ended shortly before.
+        """
+        wall = self.wall()
+        if self.tracker.active:
+            if (self.cook_id is None or self._auto_cook != self.cook_id or self._resume_dismissed == self.cook_id
+                    or self.cook_started_at is None or wall - self.cook_started_at > RESUME_OFFER_SECONDS):
+                return None
+            prev = self.store.last_ended_cook(self.address, before_id=self.cook_id)
+            if prev is None or self.cook_started_at - prev["ended_at"] > RESUME_WINDOW_SECONDS:
+                return None
+        else:
+            prev = self.store.last_ended_cook(self.address)
+            if prev is None or wall - prev["ended_at"] > RESUME_WINDOW_SECONDS:
+                return None
+        return {"cook_id": prev["id"], "name": prev.get("name"), "started_at": prev["started_at"],
+                "ended_at": prev["ended_at"], "end_reason": prev["end_reason"]}
+
+    def resume_cook(self, cook_id: int) -> None:
+        """Go back to the last cook; a cook that started by itself since is folded into it."""
+        offer = self.resumable()
+        if offer is None or offer["cook_id"] != cook_id:
+            raise ValueError("that cook can no longer be resumed")
+        if self.tracker.active and self.cook_id is not None:
+            self.store.merge_cook(self.cook_id, cook_id)  # its alerts carry on as they are
+        else:
+            self.tracker.started(self.clock())
+            self.alerts.reset()
+            stash = self._get("ended_runtime") or {}
+            if isinstance(stash, dict) and stash.get("cook_id") == cook_id:
+                self.alerts.restore_runtime(stash.get("probes"), self.clock())
+        self.store.reopen_cook(cook_id)
+        self.cook_id = cook_id
+        self.cook_started_at = offer["started_at"]
+        self._auto_cook = None
+        self._resumed_last_wall = None
+        self._set("end_hold", None)
+        self.history.clear()
+        for ts, probes, _ in self.store.samples(cook_id, since=self.wall() - self._history_seconds()):
+            self.history.append((ts, probes))
+        self._saved_runtime = None
+        self.save_runtime()
+        log.info("%s: cook %s resumed", self.name, cook_id)
+        self._cook_changed()
+
+    def keep_new_cook(self) -> bool:
+        """Stop offering to fold the cook that started by itself into the last one."""
+        if not self.tracker.active or self.cook_id is None:
+            return False
+        self._resume_dismissed = self.cook_id
         return True
 
     # probe settings / actions ----------------------------------------------
@@ -324,6 +403,7 @@ class Device:
                 "id": self.cook_id,
                 "started_at": self.cook_started_at,
                 "auto_start_blocked": self.tracker.blocked,
+                "resumable": self.resumable(),
             },
             "probes": [
                 {"number": i + 1, "name": self.names[i], "value": self.latest[i], **alert["probes"][i],

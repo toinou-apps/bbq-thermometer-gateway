@@ -598,14 +598,28 @@
           });
         }
       });
+      var resume = cook.resumable;
+      if (active && resume && conn.online) {
+        out.push({
+          key: k + 'resume-' + resume.cook_id, tone: 'info', dev: d.id, cookId: resume.cook_id,
+          title: (multi ? d.name + ': a' : 'A') + ' new cook started by itself at ' + fmtClock(cook.started_at),
+          detail: 'Your last cook ' + endedText(resume, s.now) + '. Resume it to keep one chart and one entry in ' +
+            'History, or keep this as a new cook.',
+          actions: [{ id: 'resume', label: 'Resume last cook' }, { id: 'keepnew', label: 'Keep new cook' }]
+        });
+      }
       if (!multi && !active && conn.online) {
         out.push({
-          key: k + 'idle', tone: 'info', dev: d.id, title: 'Not cooking, so alerts are off',
-          detail: cook.auto_start_blocked
-            ? 'A new cook starts by itself once the thermometer has been off for ' +
-              (rules.new_cook_gap_minutes || 30) + ' min.'
-            : 'A cook starts by itself when you switch on the thermometer with a probe plugged in.',
-          actions: [{ id: 'start', label: 'Start cook' }]
+          key: k + 'idle', tone: 'info', dev: d.id, cookId: resume ? resume.cook_id : null,
+          title: 'Not cooking, so alerts are off',
+          detail: resume
+            ? 'Your last cook ' + endedText(resume, s.now) + '. Resume it, or start a new one.'
+            : cook.auto_start_blocked
+              ? 'A new cook starts by itself once the thermometer has been off for ' +
+                (rules.new_cook_gap_minutes || 30) + ' min.'
+              : 'A cook starts by itself when you switch on the thermometer with a probe plugged in.',
+          actions: resume ? [{ id: 'resume', label: 'Resume last cook' }, { id: 'start', label: 'Start new cook' }]
+            : [{ id: 'start', label: 'Start cook' }]
         });
       }
     });
@@ -867,6 +881,20 @@
 
   // ----- History -----
 
+  // "ended at 18:15 when you pressed End cook": for the offer to resume a cook.
+  function endedText(r, now) {
+    var why = { manual: 'when you pressed End cook', auto: 'after the thermometer went quiet',
+      stale: 'while the Pi was off', removed: 'when its thermometer was removed' }[r.end_reason] || '';
+    var at = isNum(r.ended_at) ? fmtDay(r.ended_at, now) : '';
+    return (r.name ? '(' + r.name + ') ' : '') + 'ended' + (at ? ' ' + dayPhrase(at) : '') + (why ? ' ' + why : '');
+  }
+
+  // "Today, 18:15" -> "today at 18:15"; "Mon 14 Dec, 18:15" -> "on Mon 14 Dec at 18:15".
+  function dayPhrase(t) {
+    t = t.replace(/, /, ' at ');
+    return /^(Today|Yesterday)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : 'on ' + t;
+  }
+
   function cookTitle(c, now) {
     if (c && c.name) return c.name;
     return c && isNum(c.started_at) ? fmtDay(c.started_at, now) : 'Cook ' + (c ? c.id : '');
@@ -1065,7 +1093,7 @@
     fmtMinutes: fmtMinutes, fmtEtaClock: fmtEtaClock, readyInfo: readyInfo, progressPct: progressPct,
     pickProbe: pickProbe, alertText: alertText, dropText: dropText, dropChoice: dropChoice,
     chartWindow: chartWindow, signalLevel: signalLevel, signalText: signalText, parseRoute: parseRoute,
-    cookTitle: cookTitle, cookProbeName: cookProbeName, cookDuration: cookDuration, cookStatusText: cookStatusText,
+    cookTitle: cookTitle, endedText: endedText, cookProbeName: cookProbeName, cookDuration: cookDuration, cookStatusText: cookStatusText,
     targetLines: targetLines, cookPeaks: cookPeaks, eventInfo: eventInfo,
     settingGroups: settingGroups, fmtSetting: fmtSetting, parseSetting: parseSetting, stepSetting: stepSetting,
     suggestDeviceName: suggestDeviceName, checkDeviceName: checkDeviceName, removeBlocker: removeBlocker,
