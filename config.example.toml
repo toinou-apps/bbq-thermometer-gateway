@@ -83,6 +83,12 @@ api_key = ""
 api_url = "https://healthchecks.io"
 interval_seconds = 60
 
+[updates]
+# Look for a newer release on GitHub and offer it in Settings, where one tap
+# installs it (only when no cook is running). Nothing installs by itself.
+check = true
+check_hours = 12
+
 [probes]
 # Default names. Names changed on the web page take precedence.
 names = ["Probe 1", "Probe 2", "Probe 3", "Probe 4"]

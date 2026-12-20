@@ -1,0 +1,10 @@
+[Unit]
+Description=Start a BBQ gateway update when the web page asks for one
+
+[Path]
+# The gateway (user bbq) creates this file when "Update now" is tapped.
+PathExists=/var/lib/bbq/update-request
+Unit=bbq-update.service
+
+[Install]
+WantedBy=multi-user.target

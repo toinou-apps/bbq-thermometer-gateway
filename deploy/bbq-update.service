@@ -1,0 +1,9 @@
+[Unit]
+Description=Install the latest BBQ gateway release from GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/bbq/update.sh
+TimeoutStartSec=30min

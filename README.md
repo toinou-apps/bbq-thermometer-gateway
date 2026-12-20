@@ -59,6 +59,7 @@ Set it up once; after that you just switch the thermometer on.
 | 🖥️ **Full screen** | One tap for a big, clean view on a tablet by the grill. |
 | 🧩 **Presets** | "Chicken 75 °C", "BBQ smoke 100–150 °C": set a probe up in one tap. |
 | 🌡️ **°C or °F** | Pick Celsius or Fahrenheit in Settings: the page, the chart and the phone alerts all follow. |
+| ⬆️ **One-tap updates** | When a new version is out, the page tells you. Tap **Update** (between cooks) and the Pi installs it by itself. |
 | 🔒 **Private** | Runs entirely on your Pi. Nothing leaves your home except the alerts you ask for. |
 
 ## Screenshots
@@ -218,6 +219,13 @@ uv venv .venv && uv pip install -p .venv -e '.[test]'
 The web page is plain HTML, CSS and JavaScript with no build step and no
 external downloads.
 
+**Publishing a release** (what the in-app updater installs): bump the
+version in `pyproject.toml` and `bbq/__init__.py`, merge to `main`, then
+create a GitHub release with a `vX.Y.Z` tag, e.g.
+`gh release create v0.3.0 --title "Version 0.3.0" --notes "What changed"`.
+Pis offer it within 12 hours, or at once with **Check now**. Only full
+releases count: drafts and pre-releases are ignored.
+
 ```
 bbq/decoder.py        IBT-4XS / IBT-4XC broadcast decoder
 bbq/sources.py        Bluetooth scanner, CSV replay, simulator
@@ -229,12 +237,13 @@ bbq/trend.py          rise rate and "ready at" estimate
 bbq/presets.py        saved probe settings
 bbq/settings.py       alert timings editable on the page
 bbq/notify.py         ntfy push and healthchecks.io pings
+bbq/updater.py        checks GitHub for a newer release; asks the root job to install it
 bbq/store.py          SQLite history
 bbq/web.py            HTTP API and server-sent events
 bbq/config.py         config.toml loading and validation
 bbq/static/           the web page
 scan/scan.py          range test and capture tool
-deploy/               installer and systemd service
+deploy/               installer, systemd service, and the root update job (update.sh)
 docs/                 guides and screenshots
 archive/ha-esp32/     an earlier ESP32 + Home Assistant design (not maintained)
 tests/                pytest suite

@@ -1302,3 +1302,7 @@ input:disabled, textarea:disabled { opacity: 0.6; }
 
 .credit { margin: 1.5rem 0 0.5rem; text-align: center; font-size: 0.82rem; }
 .credit a { color: inherit; }
+
+/* Software update card */
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.update-notes { white-space: pre-line; margin-top: 0.5rem; }

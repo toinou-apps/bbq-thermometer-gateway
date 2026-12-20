@@ -368,7 +368,7 @@ async def test_state_shape(make_gateway):
     gw = make_gateway()
     s = gw.state()
     assert set(s) == {"now", "version", "units", "source", "public_url", "radio", "auto_lock", "devices", "unknown_devices",
-                      "presets", "rules", "notify", "healthchecks"}
+                      "presets", "rules", "notify", "healthchecks", "update"}
     assert s["radio"] == {"ok": None, "error": None} and s["auto_lock"] is False
     gw.set_radio(False, "BleakError: adapter powered off")
     assert gw.state()["radio"] == {"ok": False, "error": "BleakError: adapter powered off"}

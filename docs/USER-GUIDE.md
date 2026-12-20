@@ -192,6 +192,10 @@ Every cook is kept for a year. Tap one to see:
   notification**.
 - **Connection:** the state of the Pi, Bluetooth and each thermometer, useful
   when something isn't working.
+- **Software update:** which version the Pi runs and whether a newer one is
+  out. **Update to v…** installs it in a few minutes, keeping your settings
+  and history. It only works when no cook is running. See
+  [Updating](INSTALL.md#10-updating-and-uninstalling).
 
 ## Tips
 

@@ -19,6 +19,7 @@ from .notify import HealthPinger, Notifier
 from .presets import Presets
 from .settings import Settings
 from .store import Store
+from .updater import UpdateError, Updater
 
 log = logging.getLogger(__name__)
 
@@ -51,8 +52,11 @@ class Gateway:
         source: str = "ble",
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
+        updater: Updater | None = None,
     ):
         self.cfg = cfg
+        # No updater given (tests, tools): one that never goes online.
+        self.updater = updater or Updater(cfg.updates, ".", fetch=None, installer_present=lambda: False)
         self.store = store
         self.notifier = notifier
         self.pinger = pinger
@@ -207,6 +211,7 @@ class Gateway:
     async def start(self) -> None:
         await self.notifier.start()
         await self.pinger.start()
+        await self.updater.start()
         for device in self.devices.values():
             if device.tracker.active:
                 log.info("%s: resuming cook %s", device.name, device.cook_id)
@@ -220,6 +225,7 @@ class Gateway:
             await asyncio.gather(self._ticker, return_exceptions=True)
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self.updater.stop()
         await self.pinger.stop()
         await self.notifier.stop()
         self.store.close()
@@ -324,6 +330,13 @@ class Gateway:
             actions=(Action("view", "Open BBQ page", url + "/", clear=False),),
         ))
 
+    async def check_update(self) -> None:
+        await self.updater.check_now()
+
+    def install_update(self) -> None:
+        """Ask the root job to install the latest release. UpdateError says why not."""
+        self.updater.request_install(cooking=self._any_cook())
+
     def cook_summary(self, cook: dict[str, Any]) -> dict[str, Any]:
         """A cook for the History page: thermometer, names, stats."""
         address = cook.get("device")
@@ -371,4 +384,5 @@ class Gateway:
             },
             "notify": self.notifier.status(),
             "healthchecks": self.pinger.status(),
+            "update": self.updater.status(),
         }

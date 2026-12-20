@@ -20,6 +20,7 @@ from aiohttp import web
 from . import PROBE_COUNT
 from .alerts import validate, validate_drop
 from .gateway import Conflict, Gateway, RateLimited
+from .updater import CheckTooSoon, UpdateError
 
 log = logging.getLogger(__name__)
 
@@ -434,6 +435,24 @@ async def test_notification(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def update_check(request: web.Request) -> web.Response:
+    try:
+        await request.app[GATEWAY].check_update()
+    except CheckTooSoon as exc:
+        return _error(str(exc), status=429)
+    except UpdateError as exc:
+        return _error(str(exc), status=409)
+    return web.json_response({"ok": True, "update": request.app[GATEWAY].updater.status()})
+
+
+async def update_install(request: web.Request) -> web.Response:
+    try:
+        request.app[GATEWAY].install_update()
+    except UpdateError as exc:
+        return _error(str(exc), status=409)
+    return web.json_response({"ok": True})
+
+
 async def _revalidate_static(request: web.Request, response: web.StreamResponse) -> None:
     # After an update the phone must not keep running old page scripts: make
     # the browser check (cheap 304 if unchanged) instead of trusting its cache.
@@ -480,6 +499,8 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     r.add_post("/api/devices/{device}/cook/start", cook_start)
     r.add_post("/api/devices/{device}/cook/end", cook_end)
     r.add_post("/api/test-notification", test_notification)
+    r.add_post("/api/update/check", update_check)
+    r.add_post("/api/update/install", update_install)
     if STATIC.exists():
         r.add_static("/static", STATIC)
     return app

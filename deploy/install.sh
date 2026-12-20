@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install or update the BBQ gateway on Raspberry Pi OS (Bookworm or later).
 # Run from the repository checkout:  sudo ./deploy/install.sh
+# (Later updates can also be installed from the web page: Settings -> Software update.)
 # Safe to re-run: it updates the code and keeps /etc/bbq/config.toml and the
 # history in /var/lib/bbq.
 set -euo pipefail
@@ -21,7 +22,7 @@ fi
 
 echo "==> Installing system packages"
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv bluez rfkill iw rsync openssl >/dev/null
+apt-get install -y -qq python3 python3-venv bluez rfkill iw rsync openssl curl >/dev/null
 
 if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
     echo "Python 3.11 or newer is required (found $(python3 --version)). Use Raspberry Pi OS Bookworm or later." >&2
@@ -78,8 +79,14 @@ fi
 
 echo "==> Installing systemd service"
 install -m 644 "$APP_DIR/deploy/bbq.service" /etc/systemd/system/bbq.service
+# In-app updates: the page asks, this root job installs the latest release.
+install -d -m 755 /usr/local/lib/bbq
+install -m 755 "$APP_DIR/deploy/update.sh" /usr/local/lib/bbq/update.sh
+install -m 644 "$APP_DIR/deploy/bbq-update.service" /etc/systemd/system/bbq-update.service
+install -m 644 "$APP_DIR/deploy/bbq-update.path" /etc/systemd/system/bbq-update.path
 systemctl daemon-reload
 systemctl enable bbq
+systemctl enable --now bbq-update.path
 systemctl restart bbq
 
 sleep 3

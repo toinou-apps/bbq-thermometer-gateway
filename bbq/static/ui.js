@@ -182,6 +182,8 @@
     var prevUnit = B.getUnit();
     B.setUnit(s.units);
     if (!first && B.getUnit() !== prevUnit) { location.reload(); return; }
+    // After an update the Pi runs new code: load the matching page too.
+    if (!first && s.version && state.version && s.version !== state.version) { location.reload(); return; }
     if (first) unitLabels();
     var prevCook = state ? activeCookId(curDev()) : null;
     var prevDev = state && curDev() ? curDev().id : null;
@@ -419,7 +421,7 @@
             b.type = 'button';
             b.setAttribute('data-alert-key', a.key + ':' + act.id);
             // Actions need the Pi; while it can't be reached they would only fail.
-            b.disabled = !conn.online && act.id !== 'thermometers';
+            b.disabled = !conn.online && act.id !== 'thermometers' && act.id !== 'update';
             b.addEventListener('click', function () { runAlertAction(act.id, a, b); });
             row.appendChild(b);
           });
@@ -449,6 +451,7 @@
   function runAlertAction(id, a, btn) {
     if (id === 'end') { openEndDialog(a.dev, btn); return; }
     if (id === 'thermometers') { navigate('#/settings/thermometers'); return; }
+    if (id === 'update') { navigate('#/settings/update'); return; }
     btn.disabled = true;
     var done = function () { btn.disabled = false; };
     if (id === 'ack') action(devPath(a.dev, '/probes/' + a.probe + '/ack'), {}, 'Acknowledged').then(done, done);

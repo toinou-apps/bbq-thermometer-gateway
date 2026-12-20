@@ -304,6 +304,7 @@
         <a class="jump" href="#/settings/timings">Alerts and timings</a>
         <a class="jump" href="#/settings/notify">Notifications</a>
         <a class="jump" href="#/settings/connection">Connection</a>
+        <a class="jump" href="#/settings/update">Software update</a>
       </nav>
       <div class="set-grid">
         <div class="set-col">
@@ -362,6 +363,17 @@
             <span id="set-connection" class="anchor"></span>
             <h3 id="diag-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Connection</span></h3>
             <dl id="diag-list" class="diag-list"></dl>
+          </section>
+
+          <section id="set-update" class="card" aria-labelledby="su2-title">
+            <h3 id="su2-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Software update</span></h3>
+            <dl id="update-list" class="diag-list"></dl>
+            <p id="update-notes" class="help update-notes" hidden></p>
+            <div class="btn-row">
+              <button id="btn-update" class="btn btn-primary" type="button" hidden>Update now</button>
+              <button id="btn-update-check" class="btn btn-quiet" type="button">Check now</button>
+            </div>
+            <p id="update-result" class="inline-result" role="status"></p>
           </section>
         </div>
       </div>
