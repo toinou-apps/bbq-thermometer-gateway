@@ -535,3 +535,36 @@ def test_heating_up_starts_again_with_each_cook_and_survives_a_restart():
     assert len(feed(e2, 20, 150, reading(90.0, probe=1))) == 1  # still armed after restart
     e.reset()  # new cook
     assert feed(e, 200, 400, reading(90.0, probe=1)) == []
+
+
+# --- Fahrenheit ---------------------------------------------------------------
+
+def test_fahrenheit_texts_target_and_range():
+    e = engine(units="F")
+    e.configure(2, "target", 70)
+    [n] = e.on_reading(1, reading(70.0), True)
+    assert n.title == "Brisket reached 158 °F"
+    assert n.message == "Brisket is at 158.0 °F (target 158 °F)."
+
+    r = engine(units="F")
+    r.configure(1, "range", low=100, high=150)
+    feed(r, -10, -10, reading(120.0, probe=1))
+    [low] = feed(r, 0, 120, reading(90.0, probe=1))
+    assert low.title == "Grill too low: 194 °F"
+    assert "below 212 °F" in low.message and "212–302 °F" in low.message
+
+
+def test_fahrenheit_texts_heads_up_and_drop():
+    e = engine(units="F")
+    e.configure(2, "target", 70)
+    [n] = e.on_trends(1, trends(2, info(62.0, eta=900)), True)
+    assert n.title == "Brisket about 15 min from 158 °F"
+    assert "at 143.6 °F" in n.message
+
+    d = engine(units="F")
+    d.configure(1, "range", low=100, high=150)
+    d.on_trends(10, trends(1, info(124.0, drop_peak=130.0)), True)
+    [drop] = d.on_trends(130, trends(1, info(123.0, drop_peak=130.0)), True)
+    assert drop.title == "Grill dropping: 253 °F"
+    # A fall is a difference: 7 °C is 12.6 °F, not 44.6 °F.
+    assert "fell 12.6 °F in the last 10 min (from 266 °F)" in drop.message

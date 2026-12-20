@@ -350,6 +350,7 @@ class Gateway:
         return {
             "now": self.wall(),
             "version": __version__,
+            "units": self.cfg.alerts.units,
             "source": self.source,
             "public_url": self.cfg.web.public_url,
             "radio": dict(self.radio),

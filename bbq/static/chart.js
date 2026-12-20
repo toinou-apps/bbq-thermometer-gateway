@@ -57,16 +57,18 @@
     var vals = [], keep = [], latest = {};
     visible.forEach(function (k) {
       var series = [];
-      for (var i = 0; i < rows.length; i++) if (B.isNum(rows[i][k])) { series.push(rows[i][k]); latest[k] = [rows[i][0], rows[i][k]]; }
+      for (var i = 0; i < rows.length; i++) if (B.isNum(rows[i][k])) { series.push(B.toUnit(rows[i][k])); latest[k] = [rows[i][0], rows[i][k]]; }
       vals = vals.concat(B.spikeFree(series));
-      if (latest[k]) keep.push(latest[k][1]);
+      if (latest[k]) keep.push(B.toUnit(latest[k][1]));
     });
     var g = m.guide;
-    if (g && g.kind === 'target') keep.push(g.v);
-    if (g && g.kind === 'range') { if (B.isNum(g.low)) keep.push(g.low); if (B.isNum(g.high)) keep.push(g.high); }
+    if (g && g.kind === 'target') keep.push(B.toUnit(g.v));
+    if (g && g.kind === 'range') { if (B.isNum(g.low)) keep.push(B.toUnit(g.low)); if (B.isNum(g.high)) keep.push(B.toUnit(g.high)); }
     var dom = B.chartDomain(vals, keep, { maxTicks: Math.max(2, Math.floor(ph / (46 * k))) });
     var sx = function (t) { return mg.l + (t - t0) / (t1 - t0) * pw; };
-    var sy = function (v) { return mg.t + (1 - (v - dom.min) / (dom.max - dom.min)) * ph; };
+    // The axis is in the chosen unit (dom, ticks); data stays in °C, so sy converts and syU does not.
+    var syU = function (u) { return mg.t + (1 - (u - dom.min) / (dom.max - dom.min)) * ph; };
+    var sy = function (v) { return syU(B.toUnit(v)); };
     var bottom = mg.t + ph, right = mg.l + pw;
 
     var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img', 'aria-label': m.label || 'Temperature chart' });
@@ -84,14 +86,14 @@
 
     // Range band behind everything.
     if (g && g.kind === 'range') {
-      var yTop = sy(B.isNum(g.high) ? g.high : dom.max), yBot = sy(B.isNum(g.low) ? g.low : dom.min);
+      var yTop = B.isNum(g.high) ? sy(g.high) : syU(dom.max), yBot = B.isNum(g.low) ? sy(g.low) : syU(dom.min);
       root.appendChild(svg('rect', { 'class': 'band', x: mg.l, width: pw, y: yTop.toFixed(1), height: Math.max(0, yBot - yTop).toFixed(1) }));
       if (B.isNum(g.high)) root.appendChild(svg('line', { 'class': 'band-edge', x1: mg.l, x2: right, y1: yTop.toFixed(1), y2: yTop.toFixed(1) }));
       if (B.isNum(g.low)) root.appendChild(svg('line', { 'class': 'band-edge', x1: mg.l, x2: right, y1: yBot.toFixed(1), y2: yBot.toFixed(1) }));
     }
 
     dom.ticks.forEach(function (v) {
-      var y = sy(v).toFixed(1);
+      var y = syU(v).toFixed(1);
       root.appendChild(svg('line', { 'class': 'grid', x1: mg.l, x2: right, y1: y, y2: y }));
       root.appendChild(svg('text', { 'class': 'axis', x: mg.l - 7 * k, y: +y + 4 * k, 'text-anchor': 'end' }, String(Math.round(v * 10) / 10)));
     });
@@ -181,7 +183,7 @@
     if (last && m.valueLabel !== false) {
       var dx = sx(last[0]), dy = sy(last[1]);
       root.appendChild(svg('circle', { 'class': 'now-dot', cx: dx.toFixed(1), cy: dy.toFixed(1), r: 5.5 * k }));
-      var text = B.fmtTemp(last[1]) + '°C';
+      var text = B.tempText(last[1]) + B.deg();
       var vp = place([[dx, dy - 22 * k, text, 'pill-value', 'middle'], [dx, dy + 22 * k, text, 'pill-value', 'middle'],
         [dx - 12 * k, dy, text, 'pill-value', 'end'], [dx - 12 * k, dy + 26 * k, text, 'pill-value', 'end']], placed);
       if (vp) placed.push(vp);
@@ -341,13 +343,13 @@
     var text = (hint ? 'Latest ' : 'At ') + B.fmtClock(row[0]);
     // Where the key is not on screen (the compact chart on a phone), the readout still names the main probe.
     var f = model.focus;
-    if (!hint && f && B.isNum(row[f])) text += ', ' + model.names[f] + ' ' + B.fmtTemp(row[f]) + '\u00b0';
+    if (!hint && f && B.isNum(row[f])) text += ', ' + model.names[f] + ' ' + B.tempText(row[f]) + '\u00b0';
     if (o.readout.textContent !== text) o.readout.textContent = text;
     for (var n in this.vals) {
       var v = row[n];
       // With the cursor away, show each probe's latest reading even if this exact sample lacks it.
       if (hint && !B.isNum(v)) for (var j = rows.length - 1; j >= 0; j--) if (B.isNum(rows[j][n])) { v = rows[j][n]; break; }
-      var t = B.isNum(v) ? B.fmtTemp(v) + '°' : '--';
+      var t = B.isNum(v) ? B.tempText(v) + '°' : '--';
       if (this.vals[n].textContent !== t) this.vals[n].textContent = t;
     }
     setCursor(this.geom, hint ? null : idx);

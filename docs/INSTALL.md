@@ -314,7 +314,7 @@ between cooks.
 Every setting, with its default and an explanation, is in
 [`config.example.toml`](../config.example.toml). Change them with
 `sudo nano /etc/bbq/config.toml`, then `sudo systemctl restart bbq`. Alert
-timings can also be changed on the page in **Settings → Alerts**.
+timings, and °C or °F, can also be changed on the page in **Settings**.
 
 ## 10. Updating and uninstalling
 

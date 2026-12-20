@@ -62,6 +62,9 @@ class CookConfig:
 
 @dataclass
 class AlertConfig:
+    # How temperatures are shown on the page and in notifications: "C" or "F".
+    # Everything is stored and configured in °C either way.
+    units: str = "C"
     repeat_minutes: float = 2.0
     max_repeats: int = 15
     rearm_hysteresis_c: float = 2.0
@@ -189,6 +192,9 @@ def parse(data: dict[str, Any]) -> Config:
     if cfg.storage.sample_seconds < 1 or cfg.storage.flush_seconds < 1:
         raise ConfigError("[storage] sample_seconds and flush_seconds must be >= 1")
     a = cfg.alerts
+    a.units = a.units.strip().upper()
+    if a.units not in ("C", "F"):
+        raise ConfigError('[alerts] units must be "C" or "F"')
     if a.repeat_minutes <= 0 or a.max_repeats < 0:
         raise ConfigError("[alerts] repeat_minutes must be > 0 and max_repeats >= 0")
     if a.drop_c <= 0 or a.drop_minutes <= 0 or a.drop_grace_seconds < 0 or a.pit_grace_seconds < 0:

@@ -97,7 +97,7 @@
       return {
         id: c.id, title: B.cookTitle(c, now), running: !c.ended_at, device: c.device_name || 'Thermometer',
         meta: (c.name && c.started_at ? B.fmtDay(c.started_at, now) + ', ' : '') + status,
-        peaks: B.cookPeaks(c).map(function (p) { return [p.number, p.name, fmtTemp(p.max, 0)]; }),
+        peaks: B.cookPeaks(c).map(function (p) { return [p.number, p.name, B.tempText(p.max, 0)]; }),
         hits: B.targetLines(c), current: route.cookId === c.id
       };
     });
@@ -279,10 +279,10 @@
         th.appendChild(cell);
         tr.appendChild(th);
         if (isNum(p.max)) {
-          tr.appendChild(el('td', 'n', fmtTemp(p.min) + '\u00a0°C'));
-          tr.appendChild(el('td', 'n', fmtTemp(p.max) + '\u00a0°C'));
+          tr.appendChild(el('td', 'n', B.tempText(p.min) + '\u00a0' + B.deg()));
+          tr.appendChild(el('td', 'n', B.tempText(p.max) + '\u00a0' + B.deg()));
           var t = reached[p.number];
-          tr.appendChild(el('td', null, t ? (isNum(t.target) ? fmtLimit(t.target) + '\u00a0°C' : 'Reached') +
+          tr.appendChild(el('td', null, t ? (isNum(t.target) ? B.tempLimit(t.target) + '\u00a0' + B.deg() : 'Reached') +
             (isNum(t.after_seconds) ? ' after ' + fmtDuration(t.after_seconds) : '') : '\u2013'));
         } else {
           var td = el('td', 'muted', 'Not plugged in');
@@ -364,7 +364,7 @@
     var visible = present.filter(function (q) { return q === focus || !H.hidden[q]; });
     H.panel.render({
       rows: rows, t0: win.t0, t1: win.t1, visible: visible, present: present, hidden: H.hidden, names: names, focus: focus,
-      guide: hit && isNum(hit.target) ? { kind: 'target', v: hit.target, label: 'Target ' + fmtLimit(hit.target) + '°C' } : null,
+      guide: hit && isNum(hit.target) ? { kind: 'target', v: hit.target, label: 'Target ' + B.tempLimit(hit.target) + B.deg() } : null,
       projection: null, now: null, valueLabel: running,
       events: (c.events || []).map(function (ev) { var info = B.eventInfo(ev, c); return { ts: ev.ts, tone: info.tone, title: info.clock + ' ' + info.title }; }),
       label: 'Temperature chart of this cook, ' + B.fmtClock(win.t0) + ' to ' + B.fmtClock(win.t1)
@@ -737,6 +737,12 @@
     });
   }
 
+  // drop_c is a temperature difference: shown and typed in the chosen unit, saved in °C.
+  function shownVal(f, v) { return f && f.temp === 'delta' && isNum(v) ? B.toUnitDelta(v) : v; }
+  function storedVal(f, v) { return f && f.temp === 'delta' && isNum(v) ? B.fromUnitDelta(v) : v; }
+  function shownLimits(f, lim) { return lim ? [shownVal(f, lim[0]), shownVal(f, lim[1])] : lim; }
+  function unitOf(f) { return f && f.temp ? B.deg() : (f && f.unit) || ''; }
+
   function fieldMeta(name) {
     var found = null;
     B.settingGroups(S.settings && S.settings.values).forEach(function (g) {
@@ -783,7 +789,7 @@
           input.setAttribute('enterkeyhint', 'done');
           input.setAttribute('aria-describedby', 'set-help-' + f.name + ' set-foot-' + f.name);
           wrap.appendChild(input);
-          var unit = el('span', 'temp-unit', f.unit);
+          var unit = el('span', 'temp-unit', unitOf(f));
           unit.setAttribute('aria-hidden', 'true');
           wrap.appendChild(unit);
           var plus = el('button', 'btn step');
@@ -808,19 +814,21 @@
           fs.appendChild(row);
 
           var commit = function () {
-            var cur = S.settings.values[f.name];
-            var res = B.parseSetting(input.value, S.settings.limits && S.settings.limits[f.name], f.whole);
+            var cur = S.settings.values[f.name], lim = S.settings.limits && S.settings.limits[f.name];
+            var res = B.parseSetting(input.value, shownLimits(f, lim), f.whole);
             if (res.error) { fieldError(f.name, res.error); return; }
-            if (res.value === cur) { S.dirty[f.name] = false; fieldError(f.name, ''); input.value = B.fmtSetting(cur); return; }
-            saveSetting(f, res.value);
+            var value = storedVal(f, res.value);
+            if (lim) value = Math.min(lim[1], Math.max(lim[0], value));
+            if (B.sameTemp(value, cur)) { S.dirty[f.name] = false; fieldError(f.name, ''); input.value = B.fmtSetting(shownVal(f, cur)); return; }
+            saveSetting(f, value);
           };
           input.addEventListener('change', commit);
           input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } });
           input.addEventListener('input', function () { S.dirty[f.name] = true; fieldError(f.name, ''); });
           var step = function (dir) {
             var typed = B.parseTemp(input.value);
-            var from = isNum(typed) ? typed : S.settings.values[f.name];
-            var next = B.stepSetting(from, f.step || 1, dir, S.settings.limits && S.settings.limits[f.name]);
+            var from = isNum(typed) ? typed : shownVal(f, S.settings.values[f.name]);
+            var next = B.stepSetting(from, f.step || 1, dir, shownLimits(f, S.settings.limits && S.settings.limits[f.name]));
             input.value = B.fmtSetting(next);
             S.dirty[f.name] = true;
             fieldError(f.name, '');
@@ -840,13 +848,14 @@
       var input = row.querySelector('input');
       var v = st.values[name], def = st.defaults ? st.defaults[name] : null, lim = st.limits ? st.limits[name] : null;
       // A value being typed, stepped or waiting on the Pi is left alone.
-      if (document.activeElement !== input && !S.dirty[name]) input.value = B.fmtSetting(v);
-      var unit = f && f.unit ? '\u00a0' + f.unit : '';
-      setText(row.querySelector('.set-default'), (isNum(def) ? (v === def ? 'This is the default' : 'Default ' + B.fmtSetting(def) + unit) : '') +
-        (lim ? (isNum(def) ? ', ' : '') + 'allowed ' + B.fmtSetting(lim[0]) + ' to ' + B.fmtSetting(lim[1]) : '') + '.');
+      if (document.activeElement !== input && !S.dirty[name]) input.value = B.fmtSetting(shownVal(f, v));
+      var unit = unitOf(f) ? '\u00a0' + unitOf(f) : '';
+      var sdef = shownVal(f, def), slim = shownLimits(f, lim);
+      setText(row.querySelector('.set-default'), (isNum(def) ? (v === def ? 'This is the default' : 'Default ' + B.fmtSetting(sdef) + unit) : '') +
+        (slim ? (isNum(def) ? ', ' : '') + 'allowed ' + B.fmtSetting(slim[0]) + ' to ' + B.fmtSetting(slim[1]) : '') + '.');
       var reset = row.querySelector('.set-reset');
       reset.hidden = !isNum(def) || v === def;
-      setAttr(reset, 'aria-label', 'Reset ' + (f ? f.label : name) + ' to the default, ' + B.fmtSetting(def) + unit);
+      setAttr(reset, 'aria-label', 'Reset ' + (f ? f.label : name) + ' to the default, ' + B.fmtSetting(sdef) + unit);
       each(row.querySelectorAll('button, input'), function (c) { c.disabled = !UI.conn.online; });
     });
   }
@@ -870,9 +879,9 @@
       S.settings = res;
       fieldError(f.name, '');
       var input = $('set-' + f.name);
-      if (input) input.value = B.fmtSetting(res.values[f.name]);
+      if (input) input.value = B.fmtSetting(shownVal(f, res.values[f.name]));
       renderSetFields();
-      var shown = B.fmtSetting(res.values[f.name]) + (f.unit ? '\u00a0' + f.unit : '');
+      var shown = B.fmtSetting(shownVal(f, res.values[f.name])) + (unitOf(f) ? '\u00a0' + unitOf(f) : '');
       UI.toast(value === null ? f.label + ': back to the default, ' + shown : 'Saved. ' + f.label + ': ' + shown);
       UI.refreshState();
     }, function (err) {
@@ -970,8 +979,28 @@
     setText($('app-version'), s.version ? 'v' + s.version : '');
   }
 
+  // ----- Units -----
+
+  function renderUnits() {
+    var u = B.getUnit();
+    each(document.querySelectorAll('#units-seg .seg-btn'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-unit') === u ? 'true' : 'false');
+      b.disabled = !UI.conn.online;
+    });
+  }
+
+  function saveUnits(u) {
+    if (u === B.getUnit()) return;
+    setText($('units-result'), 'Saving\u2026');
+    // The page reloads in the new unit once the Pi reports it (see ui.js receive).
+    UI.post('/api/settings', { units: u }).then(function () { UI.refreshState(); }, function (err) {
+      setText($('units-result'), 'Not saved: ' + err.message);
+    });
+  }
+
   function renderSettings() {
     if (UI.route().view !== 'settings') return;
+    renderUnits();
     renderThermometers();
     renderSetProbes();
     renderNotify();
@@ -1000,6 +1029,9 @@
     $('cd-notes').addEventListener('input', function () { $('cd-notes').removeAttribute('aria-invalid'); updateForm(); });
     $('cd-delete').addEventListener('click', askDeleteCook);
     $('btn-test').addEventListener('click', sendTest);
+    each(document.querySelectorAll('#units-seg .seg-btn'), function (b) {
+      b.addEventListener('click', function () { saveUnits(b.getAttribute('data-unit')); });
+    });
     $('add-form').addEventListener('submit', submitAddForm);
     $('ad-cancel').addEventListener('click', function () { UI.closeModal($('add-dialog')); });
     $('ad-name').addEventListener('input', function () { $('ad-name').removeAttribute('aria-invalid'); });

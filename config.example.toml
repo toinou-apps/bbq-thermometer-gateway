@@ -48,6 +48,8 @@ auto_end_minutes = 120.0    # end the cook after this much silence
 new_cook_gap_minutes = 30.0 # after End cook, silence needed before auto-starting a new cook
 
 [alerts]
+units = "C"               # "C" or "F": how temperatures are shown (page and notifications).
+                          # All temperatures in this file stay in °C either way.
 repeat_minutes = 2.0      # re-send a target alert this often until acknowledged
 max_repeats = 15
 rearm_hysteresis_c = 2.0  # a target re-arms once the probe drops this far below it

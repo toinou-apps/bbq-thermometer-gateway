@@ -367,7 +367,7 @@ async def test_migrates_single_thermometer_database(tmp_path, make_gateway):
 async def test_state_shape(make_gateway):
     gw = make_gateway()
     s = gw.state()
-    assert set(s) == {"now", "version", "source", "public_url", "radio", "auto_lock", "devices", "unknown_devices",
+    assert set(s) == {"now", "version", "units", "source", "public_url", "radio", "auto_lock", "devices", "unknown_devices",
                       "presets", "rules", "notify", "healthchecks"}
     assert s["radio"] == {"ok": None, "error": None} and s["auto_lock"] is False
     gw.set_radio(False, "BleakError: adapter powered off")
