@@ -116,7 +116,7 @@ Names and settings are remembered for the next cook.
 
 ## Alerts on your phone
 
-Once [ntfy is set up](INSTALL.md#8-get-alerts-on-your-phone), you get these:
+Once ntfy is set up (see the **[Phone alerts guide](NOTIFICATIONS.md)**), you get these:
 
 | Alert | When | Repeats | Buttons |
 |---|---|---|---|

@@ -13,7 +13,7 @@ each step tells you what you should see.
 - [5. Install inkbird-bbq](#5-install-inkbird-bbq)
 - [6. Open the page on your phone](#6-open-the-page-on-your-phone)
 - [7. Add your thermometer](#7-add-your-thermometer)
-- [8. Get alerts on your phone](#8-get-alerts-on-your-phone)
+- [8. Get alerts on your phone](#8-get-alerts-on-your-phone) (full guide: [Phone alerts](NOTIFICATIONS.md))
 - [9. Optional extras](#9-optional-extras)
 - [10. Updating and uninstalling](#10-updating-and-uninstalling)
 - [Troubleshooting](#troubleshooting)
@@ -209,36 +209,23 @@ for how to use it.
 ## 8. Get alerts on your phone
 
 Alerts ("Pork shoulder reached 93 °C") are sent with
-[ntfy](https://ntfy.sh), a free app. No account needed.
+[ntfy](https://ntfy.sh), a free app. No account needed. In short:
 
 1. **Install ntfy**: [App Store](https://apps.apple.com/app/ntfy/id1625396347)
    (iPhone) or [Google Play](https://play.google.com/store/apps/details?id=io.heckel.ntfy)
    (Android).
-2. Open it, tap **+**, type your **ntfy topic** from step 5 (e.g.
-   `bbq-3f9a…`), and tap **Subscribe**. Leave the server as `ntfy.sh`.
-3. Allow notifications:
-   - **iPhone:** Settings → Notifications → ntfy: allow notifications and
-     **Time Sensitive Notifications**. If you use Focus modes, allow ntfy there.
-   - **Android:** allow notifications when asked. If alerts arrive late, turn
-     on **Instant delivery** for the subscription and exclude ntfy from
-     battery optimisation.
+2. Tap **+**, type your **ntfy topic** from step 5 (e.g. `bbq-3f9a…`), leave
+   the server as ntfy.sh, and tap **Subscribe**.
+3. Allow notifications (on iPhone also **Time Sensitive Notifications**).
 4. **Test it:** on the BBQ page, **Settings → Notifications → Send test
    notification**.
 
 **You should see:** a test notification on your phone within a few seconds.
 
-> [!IMPORTANT]
-> **Keep your topic private.** Anyone who knows it can read your alerts.
-
-**Lost the topic?** Connect to the Pi (step 4) and run:
-
-```bash
-sudo grep '^topic' /etc/bbq/config.toml
-```
-
-The **Acknowledge** and **Snooze** buttons in a notification talk to the Pi,
-so they work when your phone is on your home Wi-Fi. To use them anywhere, set
-up [Tailscale](#away-from-home-tailscale).
+**The full, step-by-step version** (finding a lost topic, iPhone and Android
+settings so you never miss an alert, the Acknowledge and Snooze buttons,
+family phones, troubleshooting) is in the
+**[Phone alerts guide](NOTIFICATIONS.md)**.
 
 ## 9. Optional extras
 
