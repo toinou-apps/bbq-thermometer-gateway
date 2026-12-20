@@ -257,7 +257,8 @@
     emit('route', route);
     if (route.view === 'cook') renderChart();
 
-    var target = route.section ? $('set-' + route.section) : null;
+    if (route.view === 'settings') showSettingsGroup(route.section);
+    var target = sectionTarget(route.section);
     if (navClick || firstRoute) {
       if (firstRoute && !state) pendingSection = route.section;
       if (target) target.scrollIntoView({ block: 'start' });
@@ -273,6 +274,35 @@
     }
     navClick = false;
     firstRoute = false;
+  }
+
+  // ---------- Settings tabs ----------
+
+  // Each Settings card lives in one tab. A link to a card (#/settings/update) opens its tab;
+  // a bare #/settings opens the last tab used.
+  var SETTINGS_GROUP = {
+    thermometers: 'thermometers', probes: 'thermometers',
+    alerts: 'alerts', notify: 'alerts', timings: 'alerts',
+    cooking: 'cooking', presets: 'cooking', units: 'cooking',
+    about: 'about', update: 'about', connection: 'about'
+  };
+  var settingsGroup = 'thermometers';
+
+  // The card a Settings link points at. A tab's own link (#/settings/alerts) shows the tab from its top.
+  function sectionTarget(section) {
+    if (!section || SETTINGS_GROUP[section] === section) return null;
+    return $('set-' + section);
+  }
+
+  function showSettingsGroup(section) {
+    if (section && SETTINGS_GROUP[section]) settingsGroup = SETTINGS_GROUP[section];
+    each(document.querySelectorAll('#view-settings .set-group'), function (g) {
+      g.hidden = g.getAttribute('data-group') !== settingsGroup;
+    });
+    each(document.querySelectorAll('#set-tabs .set-tab'), function (a) {
+      if (a.getAttribute('data-group') === settingsGroup) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
   }
 
   // ---------- Rendering ----------
@@ -298,7 +328,7 @@
     emit('state', state);
     // A link straight to a Settings section: its content only exists now, so scroll to it again.
     if (pendingSection) {
-      var target = $('set-' + pendingSection);
+      var target = sectionTarget(pendingSection);
       pendingSection = null;
       if (target) target.scrollIntoView({ block: 'start' });
     }
@@ -1419,8 +1449,8 @@
       }
     }, true);
     window.addEventListener('hashchange', applyRoute);
-    // Jumping between Settings sections is not a new page: it must not pile up in the back button.
-    each(document.querySelectorAll('#set-jump a'), function (a) {
+    // Switching Settings tabs is not a new page: it must not pile up in the back button.
+    each(document.querySelectorAll('#set-tabs a'), function (a) {
       a.addEventListener('click', function (ev) { ev.preventDefault(); navigate(a.getAttribute('href'), true); });
     });
     window.addEventListener('scroll', function () { scrollPos[routeKey(route)] = window.scrollY; }, { passive: true });

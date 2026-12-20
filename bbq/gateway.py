@@ -56,7 +56,8 @@ class Gateway:
     ):
         self.cfg = cfg
         # No updater given (tests, tools): one that never goes online.
-        self.updater = updater or Updater(cfg.updates, ".", fetch=None, installer_present=lambda: False)
+        self.updater = updater or Updater(cfg.updates, ".", fetch=None, installer_present=lambda: False,
+                                                 remember_install=False)
         self.store = store
         self.notifier = notifier
         self.pinger = pinger

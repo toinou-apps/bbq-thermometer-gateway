@@ -36,6 +36,8 @@ REPO = "toinou-apps/bbq-thermometer-gateway"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 REQUEST_FILE = "update-request"
 STATUS_FILE = "update-status.json"
+# When this Pi first ran each version: the "updated on" date in Settings.
+INSTALLED_FILE = "installed.json"
 # Written by deploy/install.sh; without it there is no root job to ask.
 INSTALLER_UNIT = "/etc/systemd/system/bbq-update.path"
 FIRST_CHECK_DELAY = 30.0
@@ -90,6 +92,7 @@ class Updater:
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+        remember_install: bool = True,
     ) -> None:
         self.cfg = cfg
         self.dir = Path(state_dir)
@@ -104,6 +107,8 @@ class Updater:
         self.latest: dict[str, Any] | None = None
         self.checked_at: float | None = None
         self.error: str | None = None
+        self.installed_at: float | None = None
+        self._remember_install = remember_install
 
     @property
     def enabled(self) -> bool:
@@ -111,7 +116,27 @@ class Updater:
 
     # lifecycle -------------------------------------------------------------
 
+    def note_version(self) -> None:
+        """Remember when this Pi first ran this version (kept across restarts)."""
+        path = self.dir / INSTALLED_FILE
+        try:
+            seen = json.loads(path.read_text())
+            if seen.get("version") == self.current and isinstance(seen.get("at"), (int, float)):
+                self.installed_at = float(seen["at"])
+                return
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.installed_at = self._wall()
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"version": self.current, "at": self.installed_at}))
+            tmp.replace(path)
+        except OSError as exc:
+            log.warning("couldn't record the install date: %s", exc)
+
     async def start(self) -> None:
+        if self._remember_install:
+            self.note_version()
         if self.enabled and self._task is None:
             self._task = asyncio.create_task(self._loop(), name="update-check")
 
@@ -227,6 +252,7 @@ class Updater:
         return {
             "enabled": self.enabled,
             "current": tag_text(self.current),
+            "installed_at": self.installed_at,
             "latest": self.latest,
             "available": self.available,
             "checked_at": self.checked_at,

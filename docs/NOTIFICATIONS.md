@@ -131,7 +131,7 @@ So you hear a "meat is ready" alert even with the phone in your pocket:
 
 ## 5. Send a test
 
-On the BBQ page, go to **Settings → Notifications** and tap **Send test
+On the BBQ page, go to **Settings → Alerts** and tap **Send test
 notification**.
 
 **You should see:** a notification titled **BBQ gateway test** on your phone
@@ -153,8 +153,8 @@ last one failed.
 
 Alerts only come **during a cook**, and say which thermometer when you have
 more than one ("Smoker · Brisket reached 93 °C"). Temperatures use the unit
-chosen in **Settings → Units** (°C or °F). All timings can be changed in
-**Settings → Alerts and timings**.
+chosen in **Settings → Presets & units** (°C or °F). All timings can be changed in
+**Settings → Alerts**.
 
 Tapping a notification opens the BBQ page.
 
@@ -207,7 +207,7 @@ If your topic got shared by mistake, or you want a new one:
 | Problem | What to do |
 |---|---|
 | Test notification never arrives | Check the topic in the app matches the Pi's **exactly** (no space, same letters). Is the Pi on the internet? Try `ping -c 3 ntfy.sh` on the Pi |
-| The page says "Not set up" under Notifications | The topic is empty: see [step 1](#1-find-your-topic) |
+| The page says "Not set up" under Phone alerts | The topic is empty: see [step 1](#1-find-your-topic) |
 | Red banner "Phone notifications are failing" | The Pi can't reach ntfy.sh (no internet), or the free daily limit is used up (250 messages per day per home connection, far more than a cook needs). Details: `journalctl -u bbq -n 50` on the Pi |
 | Alerts arrive late | Android: turn on **Instant delivery** for the subscription and set ntfy's battery use to **Unrestricted**. iPhone: make sure Background App Refresh is on for ntfy |
 | Alerts arrive without sound | iPhone on silent, or Time Sensitive / Sounds off for ntfy. Android: check the sound for max and high priority in ntfy's settings |

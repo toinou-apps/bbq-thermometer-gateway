@@ -164,7 +164,7 @@ No. The app is free and open source, the ntfy app and service are free
 <details>
 <summary><b>Does it show °F?</b></summary>
 
-Yes. Celsius is the default; switch to Fahrenheit in **Settings → Units**.
+Yes. Celsius is the default; switch to Fahrenheit in **Settings → Presets & units**.
 Everything follows: readings, targets you type, the chart and the alerts on
 your phone.
 </details>

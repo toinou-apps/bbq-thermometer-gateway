@@ -8,7 +8,7 @@ import pytest
 
 from bbq import __version__
 from bbq.config import UpdatesConfig
-from bbq.updater import (REPO, REQUEST_FILE, STATUS_FILE, CheckTooSoon, UpdateError, Updater, parse_version,
+from bbq.updater import (INSTALLED_FILE, REPO, REQUEST_FILE, STATUS_FILE, CheckTooSoon, UpdateError, Updater, parse_version,
                          tag_text)
 from bbq.web import make_app
 from conftest import ADDR, DEV, Clock, dev, frame
@@ -48,7 +48,7 @@ async def test_newer_release_is_available(tmp_path):
     s = up.status()
     assert s["latest"]["version"] == "v0.10.0" and s["latest"]["notes"] == "Faster charts."
     assert s["current"] == "v0.2.0" and s["checked_at"] == 1_765_800_000.0 and s["error"] is None
-    assert set(s) == {"enabled", "current", "latest", "available", "checked_at", "error", "can_install",
+    assert set(s) == {"enabled", "current", "installed_at", "latest", "available", "checked_at", "error", "can_install",
                       "requested", "job"}
 
 
@@ -129,6 +129,30 @@ def test_job_status(tmp_path):
     assert up.busy
     wall.t += 3600  # still "running" an hour later: it died
     assert up.job()["state"] == "failed" and not up.busy
+
+
+def test_updated_on_date_is_kept_until_the_version_changes(tmp_path):
+    wall = Clock(1_765_800_000.0)
+    up = make_updater(tmp_path, wall=wall)
+    assert up.status()["installed_at"] is None
+    up.note_version()
+    assert up.status()["installed_at"] == 1_765_800_000.0
+    wall.t += 86400  # restarted the next day: same version, same date
+    again = make_updater(tmp_path, wall=wall)
+    again.note_version()
+    assert again.installed_at == 1_765_800_000.0
+    newer = make_updater(tmp_path, wall=wall, current="0.3.0")  # updated
+    newer.note_version()
+    assert newer.installed_at == wall.t
+    (tmp_path / INSTALLED_FILE).write_text("[broken")
+    newer.note_version()
+    assert newer.installed_at == wall.t
+
+
+def test_updated_on_date_without_a_writable_folder(tmp_path):
+    up = make_updater(tmp_path / "missing")
+    up.note_version()  # logs a warning, never raises
+    assert up.installed_at == 1_765_800_000.0
 
 
 # web ------------------------------------------------------------------------
