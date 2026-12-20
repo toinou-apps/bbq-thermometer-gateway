@@ -967,6 +967,7 @@
     rows.push(['Pi watchdog (healthchecks.io)', hcText, hc.enabled && hc.last_ping_ok === false ? 'warn' : '']);
     rows.push(['Address for your phone', s.public_url || 'Not set']);
     dlRows($('diag-list'), rows, 'diagSig');
+    setText($('app-version'), s.version ? 'v' + s.version : '');
   }
 
   function renderSettings() {
