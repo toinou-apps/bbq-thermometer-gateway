@@ -249,6 +249,16 @@ async def test_settings_endpoints(client):
     assert (await resp.json())["values"]["heads_up_minutes"] == 15.0
 
 
+async def test_units_setting(client):
+    data = await (await client.get("/api/settings")).json()
+    assert data["choices"]["units"]["value"] == "C" and "units" not in data["values"]
+    resp = await client.post("/api/settings", json={"units": "F"}, headers=H)
+    assert resp.status == 200 and (await resp.json())["choices"]["units"]["value"] == "F"
+    assert (await (await client.get("/api/state")).json())["units"] == "F"
+    resp = await client.post("/api/settings", json={"units": "K"}, headers=H)
+    assert resp.status == 400 and "units" in (await resp.json())["error"]
+
+
 async def test_probe_drop_settings(client):
     base = f"/api/devices/{DEV}/probes/1"
     resp = await client.post(base, json={"mode": "range", "low": 100, "high": 150,

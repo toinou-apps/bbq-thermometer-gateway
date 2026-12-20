@@ -57,6 +57,7 @@ Set it up once; after that you just switch the thermometer on.
 | 📈 **History** | Every cook with its chart, highest temperatures, how long each target took, what happened, your notes and a CSV download. |
 | 🖥️ **Full screen** | One tap for a big, clean view on a tablet by the grill. |
 | 🧩 **Presets** | "Chicken 75 °C", "BBQ smoke 100–150 °C": set a probe up in one tap. |
+| 🌡️ **°C or °F** | Pick Celsius or Fahrenheit in Settings: the page, the chart and the phone alerts all follow. |
 | 🔒 **Private** | Runs entirely on your Pi. Nothing leaves your home except the alerts you ask for. |
 
 ## Screenshots
@@ -160,8 +161,9 @@ No. The app is free and open source, the ntfy app and service are free
 <details>
 <summary><b>Does it show °F?</b></summary>
 
-Not yet: temperatures are shown in °C. [Ask for it](https://github.com/toinou-apps/inkbird-bbq/issues)
-if you need it.
+Yes. Celsius is the default; switch to Fahrenheit in **Settings → Units**.
+Everything follows: readings, targets you type, the chart and the alerts on
+your phone.
 </details>
 
 <details>

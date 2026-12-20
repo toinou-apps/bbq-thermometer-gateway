@@ -300,6 +300,7 @@
         <a class="jump" href="#/settings/thermometers">Thermometers</a>
         <a class="jump" href="#/settings/probes">Probes</a>
         <a class="jump" href="#/settings/presets">Presets</a>
+        <a class="jump" href="#/settings/units">Units</a>
         <a class="jump" href="#/settings/timings">Alerts and timings</a>
         <a class="jump" href="#/settings/notify">Notifications</a>
         <a class="jump" href="#/settings/connection">Connection</a>
@@ -332,6 +333,16 @@
         </div>
 
         <div class="set-col">
+          <section id="set-units" class="card" aria-labelledby="su-title">
+            <h3 id="su-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Units</span></h3>
+            <p class="sub">How temperatures are shown on this page and in phone alerts, on every device.</p>
+            <div id="units-seg" class="seg" role="group" aria-label="Temperature unit">
+              <button type="button" class="seg-btn" data-unit="C" aria-pressed="true">°C Celsius</button>
+              <button type="button" class="seg-btn" data-unit="F" aria-pressed="false">°F Fahrenheit</button>
+            </div>
+            <p id="units-result" class="inline-result" role="status"></p>
+          </section>
+
           <section id="set-timings" class="card" aria-labelledby="st-title">
             <h3 id="st-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span>Alerts and timings</span></h3>
             <p id="st-note" class="sub">Changes are saved as you make them and apply to every thermometer straight away.</p>

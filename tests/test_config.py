@@ -125,3 +125,11 @@ def test_invalid_alert_timings_in_config(alerts):
     # Review H2: these were silently accepted and caused false or missing alerts.
     with pytest.raises(ConfigError):
         parse({"alerts": alerts})
+
+
+def test_units_from_config():
+    from bbq.config import ConfigError, parse
+    assert parse({}).alerts.units == "C"
+    assert parse({"alerts": {"units": "f"}}).alerts.units == "F"
+    with pytest.raises(ConfigError, match="units"):
+        parse({"alerts": {"units": "K"}})

@@ -47,7 +47,8 @@ def test_invalid_saved_values_are_ignored():
 
 def test_describe_shape():
     d = Settings(Config(), Store(":memory:")).describe()
-    assert set(d) == {"values", "defaults", "limits", "changed"}
+    assert set(d) == {"values", "defaults", "limits", "changed", "choices"}
+    assert d["choices"]["units"] == {"value": "C", "default": "C", "options": ["C", "F"]}
     assert d["limits"]["heads_up_minutes"] == [0, 120]
     assert set(d["values"]) == set(d["defaults"]) == set(d["limits"])
 
@@ -62,3 +63,20 @@ def test_setting_back_to_the_default_is_not_marked_changed():
 def test_window_minimum_is_twice_the_minimum_data():
     with pytest.raises(ValueError):
         Settings(Config(), Store(":memory:")).update({"trend_window_minutes": 6})
+
+
+def test_units_choice_saved_and_validated():
+    store = Store(":memory:")
+    cfg = Config()
+    s = Settings(cfg, store)
+    s.update({"units": "F"})
+    assert cfg.alerts.units == "F" and s.describe()["choices"]["units"]["value"] == "F"
+    assert "units" not in s.describe()["values"]  # number fields only
+    cfg2 = Config()
+    Settings(cfg2, store)  # restored after a restart
+    assert cfg2.alerts.units == "F"
+    for bad in ("K", "f", 1, True):
+        with pytest.raises(ValueError, match="units must be one of C, F"):
+            s.update({"units": bad})
+    s.update({"units": None})
+    assert cfg.alerts.units == "C" and "units" not in s.overrides

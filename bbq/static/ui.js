@@ -177,6 +177,12 @@
     var wasOffline = !conn.online;
     conn.online = true;
     var first = !state;
+    // °C or °F, chosen in Settings. Switching it reloads the page, so nothing
+    // drawn in the old unit (charts, open forms) is left behind.
+    var prevUnit = B.getUnit();
+    B.setUnit(s.units);
+    if (!first && B.getUnit() !== prevUnit) { location.reload(); return; }
+    if (first) unitLabels();
     var prevCook = state ? activeCookId(curDev()) : null;
     var prevDev = state && curDev() ? curDev().id : null;
     state = s;
@@ -185,6 +191,14 @@
     if (first || curCook !== prevCook || selDev !== prevDev) onCookChanged(curCook);
     render();
     if (wasOffline) { pollLive(); loadCooks(); }
+  }
+
+  // The fixed "°C" next to inputs and the big reading.
+  function unitLabels() {
+    each(document.querySelectorAll('.temp-unit, #hero-unit'), function (n) {
+      if (/^\u00b0[CF]$/.test(n.textContent.trim())) n.textContent = B.deg();
+    });
+    each(document.querySelectorAll('.deg-c'), function (n) { n.textContent = B.getUnit(); });
   }
 
   var startedAt = Date.now();
@@ -494,10 +508,10 @@
       var aria = [];
       g.readings.forEach(function (r, j) {
         if (!cells[j]) return;
-        setText(cells[j].firstChild, r.value == null ? '\u2013' : fmtTemp(r.value, 0));
+        setText(cells[j].firstChild, r.value == null ? '\u2013' : B.tempText(r.value, 0));
         setText(cells[j].lastChild, r.value == null ? '' : '\u00b0');
         cells[j].classList.toggle('is-empty', r.value == null);
-        if (r.value != null) aria.push(probeName(d.probes[j]) + ' ' + fmtTemp(r.value) + ' degrees');
+        if (r.value != null) aria.push(probeName(d.probes[j]) + ' ' + B.tempText(r.value) + ' degrees');
       });
       // Last-known numbers must not look current once the thermometer has gone quiet.
       var old = !!(d.link && d.link.up === false) && aria.length > 0;
@@ -539,13 +553,13 @@
   }
 
   function heroTiles(p, stale) {
-    var deg = '\u00b0C', out = [];
+    var deg = B.deg(), out = [];
     if (!isNum(p.value) && p.mode === 'off') return out;
     if (p.mode === 'target' && isNum(p.target)) {
-      out.push({ key: 'target', icon: 'target', label: 'Target', value: fmtLimit(p.target) + deg });
+      out.push({ key: 'target', icon: 'target', label: 'Target', value: B.tempLimit(p.target) + deg });
       var reached = p.reached || (isNum(p.value) && p.value >= p.target);
       out.push({ key: 'togo', icon: 'thermometer', label: 'To go',
-        value: !isNum(p.value) ? '\u2013' : reached ? 'Reached' : fmtTemp(p.target - p.value) + deg });
+        value: !isNum(p.value) ? '\u2013' : reached ? 'Reached' : B.deltaText(p.target - p.value) + deg });
       var r = isNum(p.value) ? B.readyInfo(p, state.rules, state.now) : null;
       if (r && r.state !== 'reached') {
         if (stale) out.push({ key: 'ready', icon: 'clock', label: 'Ready at', value: '\u2013', sub: 'No live reading', wide: true });
@@ -556,12 +570,12 @@
       }
     } else if (p.mode === 'range' && (isNum(p.low) || isNum(p.high))) {
       var both = isNum(p.low) && isNum(p.high);
-      if (isNum(p.low)) out.push({ key: 'low', icon: 'fall', label: both ? 'Min' : 'At least', value: fmtLimit(p.low) + deg });
-      if (isNum(p.high)) out.push({ key: 'high', icon: 'rise', label: both ? 'Max' : 'At most', value: fmtLimit(p.high) + deg });
+      if (isNum(p.low)) out.push({ key: 'low', icon: 'fall', label: both ? 'Min' : 'At least', value: B.tempLimit(p.low) + deg });
+      if (isNum(p.high)) out.push({ key: 'high', icon: 'rise', label: both ? 'Max' : 'At most', value: B.tempLimit(p.high) + deg });
       if (isNum(p.value) && isNum(p.high) && p.value > p.high) {
-        out.push({ key: 'off-by', icon: 'alert-circle', label: 'Over by', value: fmtTemp(p.value - p.high) + deg, wide: true, cls: 'tile-hot' });
+        out.push({ key: 'off-by', icon: 'alert-circle', label: 'Over by', value: B.deltaText(p.value - p.high) + deg, wide: true, cls: 'tile-hot' });
       } else if (isNum(p.value) && isNum(p.low) && p.value < p.low) {
-        out.push({ key: 'off-by', icon: 'alert-circle', label: 'Under by', value: fmtTemp(p.low - p.value) + deg, wide: true, cls: 'tile-cold' });
+        out.push({ key: 'off-by', icon: 'alert-circle', label: 'Under by', value: B.deltaText(p.low - p.value) + deg, wide: true, cls: 'tile-cold' });
       }
     } else {
       out.push({ key: 'none', icon: 'bell', label: 'Alert', value: 'None set', sub: 'Set a target for meat or a range for the grill.', wide: true, cls: 'tile-soft' });
@@ -591,7 +605,7 @@
     var chipCls = 'pill pill-' + chipTone;
     if (chip.className !== chipCls) chip.className = chipCls;
 
-    setText($('hero-num'), plugged ? fmtTemp(p.value) : 'Unplugged');
+    setText($('hero-num'), plugged ? B.tempText(p.value) : 'Unplugged');
     $('hero-unit').hidden = !plugged;
 
     var rate = p.trend ? p.trend.rate_per_min : null;
@@ -651,7 +665,7 @@
       var track = $('hero-track');
       setAttr(track, 'aria-valuenow', String(pct));
       var from = isNum(base) && base < p.target ? Math.min(base, p.value) : 0;
-      var span = pct + '% of the way from ' + fmtLimit(from) + '\u00a0°C to ' + fmtLimit(p.target) + '\u00a0°C';
+      var span = pct + '% of the way from ' + B.tempLimit(from) + '\u00a0' + B.deg() + ' to ' + B.tempLimit(p.target) + '\u00a0' + B.deg();
       setAttr(track, 'aria-valuetext', span);
       setAttr($('hero-progress'), 'title', span);
     }
@@ -695,7 +709,7 @@
         var value = el('span', 'probe-value');
         var num = el('span', 'num', '--');
         var deg = el('span', 'deg', '\u00b0');
-        deg.appendChild(el('span', 'deg-c', 'C'));
+        deg.appendChild(el('span', 'deg-c', B.getUnit()));
         value.appendChild(num); value.appendChild(deg);
         var un = el('span', 'pill pill-dashed probe-unplugged', 'Unplugged');
         var dash = el('span', 'probe-dash', '\u2013');
@@ -723,7 +737,7 @@
       var name = probeName(p);
       setText(r.name, name);
       setText(r.sub, p.mode && p.mode !== 'off' ? B.alertText(p) : '');
-      setText(r.num, plugged ? fmtTemp(p.value) : '');
+      setText(r.num, plugged ? B.tempText(p.value) : '');
       r.b.classList.toggle('is-unplugged', !plugged);
       r.b.classList.toggle('is-stale', stale);
       setAttr(r.b, 'aria-pressed', sel === p.number ? 'true' : 'false');
@@ -732,7 +746,7 @@
       r.flag.hidden = !mine.length;
       setAttr(r.flag, 'data-tone', mine.length ? mine[0].tone : '');
       setAttr(r.b, 'aria-label', 'Probe ' + p.number + (name !== 'Probe ' + p.number ? ', ' + name : '') + ', ' +
-        (plugged ? (stale ? 'old reading ' : '') + fmtTemp(p.value) + ' degrees' + (st.text && !stale ? ', ' + st.text : '') : 'unplugged') +
+        (plugged ? (stale ? 'old reading ' : '') + B.tempText(p.value) + ' degrees' + (st.text && !stale ? ', ' + st.text : '') : 'unplugged') +
         (p.mode && p.mode !== 'off' ? ', ' + B.alertText(p) : '') + (mine.length ? ', needs you' : ''));
     });
   }
@@ -858,7 +872,7 @@
   function renderDialogNow() {
     var p = devProbe(dialogDev, dialogProbe);
     if (!p) return;
-    setText($('pd-now'), (isNum(p.value) ? 'Now ' + fmtTemp(p.value) + '\u00a0°C' : 'Unplugged') +
+    setText($('pd-now'), (isNum(p.value) ? 'Now ' + B.tempText(p.value) + '\u00a0' + B.deg() : 'Unplugged') +
       (B.presetNote(p, state.presets) ? '. ' + B.presetNote(p, state.presets) : ''));
   }
 
@@ -915,9 +929,9 @@
     setText($('pd-title'), 'Probe ' + n + (isMulti() ? ' on ' + devById(devId).name : ''));
     $('pd-name').value = p.name || ('Probe ' + n);
     setChecked('mode', p.mode || 'off');
-    $('pd-target-input').value = fmtLimit(p.target);
-    $('pd-low').value = fmtLimit(p.low);
-    $('pd-high').value = fmtLimit(p.high);
+    $('pd-target-input').value = B.tempLimit(p.target);
+    $('pd-low').value = B.tempLimit(p.low);
+    $('pd-high').value = B.tempLimit(p.high);
     $('pd-rename').checked = true;
     var r = state.rules || {};
     setText($('pd-target-help'), 'Your phone gets an alert when it reaches this, repeated every ' +
@@ -929,7 +943,7 @@
     setChecked('drop', dropWas);
     setText($('pd-drop-default'), B.dropText({ enabled: true, c: r.drop_c, minutes: r.drop_minutes }));
     var dr = p.drop || {};
-    $('pd-drop-c').value = fmtLimit(isNum(dr.c) ? dr.c : r.drop_c);
+    $('pd-drop-c').value = B.deltaLimit(isNum(dr.c) ? dr.c : r.drop_c);
     $('pd-drop-min').value = fmtLimit(isNum(dr.minutes) ? dr.minutes : r.drop_minutes);
     showModeFields();
     renderDialogNow();
@@ -1093,9 +1107,9 @@
     setText($('pe-title'), preset ? 'Edit ' + preset.name : 'New preset');
     $('pe-name').value = v.name || '';
     setChecked('pe-mode', v.mode === 'range' ? 'range' : 'target');
-    $('pe-target-input').value = fmtLimit(v.target);
-    $('pe-low').value = fmtLimit(v.low);
-    $('pe-high').value = fmtLimit(v.high);
+    $('pe-target-input').value = B.tempLimit(v.target);
+    $('pe-low').value = B.tempLimit(v.low);
+    $('pe-high').value = B.tempLimit(v.high);
     $('pe-save').disabled = false;
     showPresetModeFields();
     openModal($('preset-dialog'), opener);
@@ -1286,7 +1300,7 @@
     var visible = present.filter(function (q) { return q === focus || !hidden[q]; });
     var guide = null, projection = null;
     if (src.live && focus === n && p) {
-      if (p.mode === 'target' && isNum(p.target)) guide = { kind: 'target', v: p.target, label: 'Target ' + fmtLimit(p.target) + '°C' };
+      if (p.mode === 'target' && isNum(p.target)) guide = { kind: 'target', v: p.target, label: 'Target ' + B.tempLimit(p.target) + B.deg() };
       else if (p.mode === 'range' && (isNum(p.low) || isNum(p.high))) guide = { kind: 'range', low: p.low, high: p.high };
       if (etaTs != null) projection = { t: etaTs, v: p.target, label: 'Ready ' + ready.clock };
     }

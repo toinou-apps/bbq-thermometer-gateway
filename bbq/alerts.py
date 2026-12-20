@@ -21,6 +21,8 @@ from . import PROBE_COUNT
 from .config import AlertConfig, CookConfig
 from .models import Action, Notice
 from .trend import MIN_RISE_PER_MINUTE
+from .units import fmt as _fmt
+from .units import fmt_delta as _fmt_delta
 
 P_LOW, P_DEFAULT, P_HIGH, P_MAX = 2, 3, 4, 5
 MODES = ("off", "target", "range")
@@ -354,8 +356,8 @@ class AlertEngine:
         minutes = max(1, round(eta / 60))
         return [Notice(
             key=f"heads_up:{number}", event="heads_up",
-            title=f"{who} about {minutes} min from {state.target:g} °C",
-            message=f"{who} is at {info['value']:.1f} °C, rising {info['rate']:.1f} °C/min. "
+            title=f"{who} about {minutes} min from {self._t(state.target)}",
+            message=f"{who} is at {self._t(info['value'], 1)}, rising {self._d(info['rate'], 1)}/min. "
                     "This is an estimate: big cuts can stall on the way.",
             priority=P_HIGH, tags=("hourglass_flowing_sand",), click=self.url + "/",
             actions=(Action("view", "Open", self.url + "/", clear=False),),
@@ -387,8 +389,8 @@ class AlertEngine:
         who = self._who(number)
         return [Notice(
             key=f"drop:{number}", event="drop",
-            title=f"{who} dropping: {value:.0f} °C",
-            message=f"{who} fell {fallen:.1f} °C in the last {rule['minutes']:g} min (from {top:.0f} °C). "
+            title=f"{who} dropping: {self._t(value, 0)}",
+            message=f"{who} fell {self._d(fallen, 1)} in the last {rule['minutes']:g} min (from {self._t(top, 0)}). "
                     "Check the fire, the lid and that the probe is still in place.",
             priority=P_HIGH, tags=("chart_with_downwards_trend",), click=self.url + "/",
             actions=(Action("view", "Open", self.url + "/", clear=False),),
@@ -433,8 +435,8 @@ class AlertEngine:
             state.out_since = None
             state.range_alerted = False
             return [Notice(
-                key=f"range:{number}", title=f"{name} back in range: {value:.0f} °C",
-                message=f"{name} is back within {_range_text(state)}.",
+                key=f"range:{number}", title=f"{name} back in range: {self._t(value, 0)}",
+                message=f"{name} is back within {self._range_text(state)}.",
                 priority=P_DEFAULT, tags=("white_check_mark",), click=self.url + "/",
             )]
 
@@ -453,9 +455,9 @@ class AlertEngine:
         minutes = self.cfg.pit_grace_seconds / 60
         return [Notice(
             key=f"range:{number}", event="range",
-            title=f"{name} too {side}: {value:.0f} °C",
-            message=f"{name} has been {'below' if side == 'low' else 'above'} {limit:g} °C for "
-                    f"{minutes:g}+ minute{'s' if minutes != 1 else ''} (range {_range_text(state)}).",
+            title=f"{name} too {side}: {self._t(value, 0)}",
+            message=f"{name} has been {'below' if side == 'low' else 'above'} {self._t(limit)} for "
+                    f"{minutes:g}+ minute{'s' if minutes != 1 else ''} (range {self._range_text(state)}).",
             priority=P_HIGH, tags=("thermometer",), click=self.url + "/",
             actions=(Action("view", "Open", self.url + "/", clear=False),),
         )]
@@ -466,8 +468,8 @@ class AlertEngine:
         prefix = f"Reminder {state.repeats}/{self.cfg.max_repeats}: " if reminder else ""
         return Notice(
             key=f"target:{number}", event="" if reminder else "target",
-            title=f"{prefix}{name} reached {state.target:g} °C",
-            message=f"{name} is at {value:.1f} °C (target {state.target:g} °C).",
+            title=f"{prefix}{name} reached {self._t(state.target)}",
+            message=f"{name} is at {self._t(value, 1)} (target {self._t(state.target)}).",
             priority=P_MAX, tags=("meat_on_bone",), click=self.url + "/",
             actions=(
                 Action("http", "Acknowledge", f"{self.api}/probes/{number}/ack"),
@@ -475,6 +477,21 @@ class AlertEngine:
                 Action("view", "Open", self.url + "/", clear=False),
             ),
         )
+
+    def _t(self, celsius: float, digits: int | None = None) -> str:
+        return _fmt(celsius, self.cfg.units, digits)
+
+    def _d(self, celsius: float, digits: int | None = None) -> str:
+        return _fmt_delta(celsius, self.cfg.units, digits)
+
+    def _range_text(self, state: ProbeAlert) -> str:
+        units = self.cfg.units
+        if state.low is not None and state.high is not None:
+            low, high = _fmt(state.low, units).split()[0], _fmt(state.high, units)
+            return f"{low}–{high}"
+        if state.low is not None:
+            return f"at least {self._t(state.low)}"
+        return f"at most {self._t(state.high)}"
 
     def _who(self, number: int) -> str:
         name = self.names[number - 1]
@@ -501,14 +518,6 @@ class AlertEngine:
                 "drop": {**self.drop_rule(number), "alerted": state.drop_alerted},
             })
         return {"probes": probes, "lost_contact": self.lost_contact_sent}
-
-
-def _range_text(state: ProbeAlert) -> str:
-    if state.low is not None and state.high is not None:
-        return f"{state.low:g}–{state.high:g} °C"
-    if state.low is not None:
-        return f"at least {state.low:g} °C"
-    return f"at most {state.high:g} °C"
 
 
 def _index(probe: int) -> int:

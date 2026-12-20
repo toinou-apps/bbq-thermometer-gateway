@@ -1,4 +1,4 @@
-"""Alert timings that can be changed on the web page.
+"""Alert timings and the temperature unit, changed on the web page.
 
 config.toml provides the defaults; changes made on the page are saved in the
 database and applied to the shared config objects, so every thermometer sees
@@ -12,6 +12,7 @@ from typing import Any
 
 from .config import Config
 from .store import Store
+from .units import UNITS
 
 STORE_KEY = "settings"
 
@@ -29,12 +30,19 @@ SPEC: dict[str, tuple[str, str, float, float, bool]] = {
     "drop_grace_seconds": ("alerts", "drop_grace_seconds", 0, 1800, True),
 }
 
+# name -> (config section, attribute, allowed values). Not numbers, so kept
+# apart from SPEC: the page shows them as a choice, not a number field.
+CHOICES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "units": ("alerts", "units", UNITS),
+}
+ALL = (*SPEC, *CHOICES)
+
 
 class Settings:
     def __init__(self, cfg: Config, store: Store):
         self.cfg = cfg
         self.store = store
-        self.defaults = {name: self._read(name) for name in SPEC}
+        self.defaults = {name: self._read(name) for name in ALL}
         saved = store.get_setting(STORE_KEY) or {}
         self.overrides: dict[str, Any] = {}
         for name, value in saved.items() if isinstance(saved, dict) else ():
@@ -44,10 +52,18 @@ class Settings:
                 pass  # ignore stale or invalid saved values
 
     def _read(self, name: str) -> Any:
-        section, attr, *_ = SPEC[name]
+        section, attr, *_ = SPEC[name] if name in SPEC else CHOICES[name]
         return getattr(getattr(self.cfg, section), attr)
 
     def _apply(self, name: str, value: Any) -> Any:
+        if name in CHOICES:
+            section, attr, _ = CHOICES[name]
+            if value is None:
+                value = self.defaults[name]
+            else:
+                self._check(name, value)
+            setattr(getattr(self.cfg, section), attr, value)
+            return value
         if name not in SPEC:
             raise ValueError(f"unknown setting {name!r}")
         section, attr, _, _, integer = SPEC[name]
@@ -62,7 +78,7 @@ class Settings:
     def update(self, changes: dict[str, Any]) -> None:
         """Apply {name: value or None (back to default)}; all or nothing."""
         for name, value in changes.items():
-            if name not in SPEC:
+            if name not in ALL:
                 raise ValueError(f"unknown setting {name!r}")
             if value is not None:
                 self._check(name, value)
@@ -75,6 +91,11 @@ class Settings:
         self.store.set_setting(STORE_KEY, self.overrides)
 
     def _check(self, name: str, value: Any) -> None:
+        if name in CHOICES:
+            allowed = CHOICES[name][2]
+            if value not in allowed:
+                raise ValueError(f"{name} must be one of {', '.join(allowed)}")
+            return
         _, _, low, high, integer = SPEC[name]
         if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
                 or not low <= value <= high or (integer and value != int(value))):
@@ -87,7 +108,11 @@ class Settings:
     def describe(self) -> dict[str, Any]:
         return {
             "values": self.values(),
-            "defaults": dict(self.defaults),
+            "defaults": {name: self.defaults[name] for name in SPEC},
             "limits": {name: [spec[2], spec[3]] for name, spec in SPEC.items()},
             "changed": sorted(self.overrides),
+            # Choices are reported apart, so pages that only know number
+            # settings are not given a text value to show as a number.
+            "choices": {name: {"value": self._read(name), "default": self.defaults[name],
+                               "options": list(spec[2])} for name, spec in CHOICES.items()},
         }

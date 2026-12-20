@@ -23,6 +23,27 @@
     return String(Math.round(v * 10) / 10);
   }
 
+  // ----- Units: everything from the Pi is in °C; only what people see or type is converted. -----
+
+  var UNIT = 'C';
+  function setUnit(u) { UNIT = u === 'F' ? 'F' : 'C'; return UNIT; }
+  function getUnit() { return UNIT; }
+  function deg() { return UNIT === 'F' ? '\u00b0F' : '\u00b0C'; }
+  // A temperature, and a difference or rate, from °C into the chosen unit...
+  function toUnit(c) { return isNum(c) && UNIT === 'F' ? c * 9 / 5 + 32 : c; }
+  function toUnitDelta(c) { return isNum(c) && UNIT === 'F' ? c * 9 / 5 : c; }
+  // ...and typed values back to °C (to 0.01, so 165 °F is saved as 73.89 °C).
+  function round2(v) { return Math.round(v * 100) / 100; }
+  function fromUnit(v) { return isNum(v) && UNIT === 'F' ? round2((v - 32) * 5 / 9) : v; }
+  function fromUnitDelta(v) { return isNum(v) && UNIT === 'F' ? round2(v * 5 / 9) : v; }
+  // Formatters taking °C: a reading "123.4", a limit "70", and their difference forms.
+  function tempText(c, digits) { return fmtTemp(toUnit(c), digits); }
+  function tempLimit(c) { return fmtLimit(toUnit(c)); }
+  function deltaText(c, digits) { return fmtTemp(toUnitDelta(c), digits); }
+  function deltaLimit(c) { return fmtLimit(toUnitDelta(c)); }
+  // Two °C values the same to the precision people type, e.g. 70 and 70.004 after a °F round trip.
+  function sameTemp(a, b) { return a === b || (isNum(a) && isNum(b) && Math.abs(a - b) < 0.01); }
+
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   function fmtClock(ts) {
@@ -65,19 +86,25 @@
     return label + ', ' + fmtClock(ts);
   }
 
-  // User-typed temperature: '' -> null, accepts comma or dot decimals and a trailing °/°C.
-  // Returns NaN when it is not a number.
+  // User-typed number: '' -> null, accepts comma or dot decimals and a trailing °, °C or °F.
+  // Returns NaN when it is not a number. No unit conversion: see typedTemp.
   function parseTemp(str) {
-    var s = String(str == null ? '' : str).trim().replace(/\s*°?\s*c?$/i, '').replace(',', '.');
+    var s = String(str == null ? '' : str).trim().replace(/\s*°?\s*[cf]?$/i, '').replace(',', '.');
     if (s === '') return null;
     if (!/^[-+]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return NaN;
     return parseFloat(s);
   }
 
+  // A temperature typed in the chosen unit, in °C (null when empty, NaN when not a number).
+  function typedTemp(str) { return fromUnit(parseTemp(str)); }
+
+  // A round example in the chosen unit for error messages: 70 -> "70" or "160".
+  function exampleTemp(c) { var v = toUnit(c); return String(UNIT === 'F' ? Math.round(v / 5) * 5 : v); }
+
   function rangeText(low, high) {
-    if (isNum(low) && isNum(high)) return fmtLimit(low) + '–' + fmtLimit(high) + '\u00a0°C';
-    if (isNum(low)) return 'at least ' + fmtLimit(low) + '\u00a0°C';
-    if (isNum(high)) return 'at most ' + fmtLimit(high) + '\u00a0°C';
+    if (isNum(low) && isNum(high)) return tempLimit(low) + '–' + tempLimit(high) + '\u00a0' + deg();
+    if (isNum(low)) return 'at least ' + tempLimit(low) + '\u00a0' + deg();
+    if (isNum(high)) return 'at most ' + tempLimit(high) + '\u00a0' + deg();
     return '';
   }
 
@@ -119,14 +146,14 @@
     if (mode === 'off') {
       alert = { mode: 'off' };
     } else if (mode === 'target') {
-      var t = parseTemp(values.target);
-      if (Number.isNaN(t)) return { error: 'Enter the target as a number, like 70 or 70.5.', fields: ['target'] };
+      var t = typedTemp(values.target);
+      if (Number.isNaN(t)) return { error: 'Enter the target as a number, like ' + exampleTemp(70) + '.', fields: ['target'] };
       if (t === null) return { error: 'Enter the temperature to alert at.', fields: ['target'] };
       alert = { mode: 'target', target: t };
     } else if (mode === 'range') {
-      var lo = parseTemp(values.low), hi = parseTemp(values.high);
-      if (Number.isNaN(lo)) return { error: 'Enter the lowest temperature as a number, like 110.', fields: ['low'] };
-      if (Number.isNaN(hi)) return { error: 'Enter the highest temperature as a number, like 150.', fields: ['high'] };
+      var lo = typedTemp(values.low), hi = typedTemp(values.high);
+      if (Number.isNaN(lo)) return { error: 'Enter the lowest temperature as a number, like ' + exampleTemp(110) + '.', fields: ['low'] };
+      if (Number.isNaN(hi)) return { error: 'Enter the highest temperature as a number, like ' + exampleTemp(150) + '.', fields: ['high'] };
       if (lo === null && hi === null) {
         return { error: 'Enter a lowest temperature, a highest, or both.', fields: ['low', 'high'] };
       }
@@ -136,8 +163,8 @@
     }
     // Saving an alert re-arms it on the Pi, so only send it when it actually changed.
     var same = alert.mode === current.mode &&
-      (alert.mode !== 'target' || alert.target === current.target) &&
-      (alert.mode !== 'range' || (alert.low === current.low && alert.high === current.high));
+      (alert.mode !== 'target' || sameTemp(alert.target, current.target)) &&
+      (alert.mode !== 'range' || (sameTemp(alert.low, current.low) && sameTemp(alert.high, current.high)));
     if (!same) for (var k in alert) body[k] = alert[k];
 
     // Drop alert: only applies with a target or range, and is only sent when it changed.
@@ -145,14 +172,15 @@
     if (dv && mode !== 'off') {
       var cur = current.drop || {};
       if (dv.choice === 'custom') {
-        var dc = parseTemp(dv.c), dm = parseTemp(dv.minutes);
-        if (dc === null || Number.isNaN(dc) || dc < 1 || dc > 100) {
-          return { error: 'Enter the fall as a number from 1 to 100 °C.', fields: ['dropc'] };
+        var dc = fromUnitDelta(parseTemp(dv.c)), dm = parseTemp(dv.minutes);
+        if (dc === null || Number.isNaN(dc) || dc < 0.995 || dc > 100.005) {
+          return { error: 'Enter the fall as a number from ' + deltaLimit(1) + ' to ' + deltaLimit(100) + '\u00a0' + deg() + '.', fields: ['dropc'] };
         }
+        dc = Math.min(100, Math.max(1, dc));
         if (dm === null || Number.isNaN(dm) || dm < 1 || dm > 120) {
           return { error: 'Enter the time as a number from 1 to 120 minutes.', fields: ['dropmin'] };
         }
-        if (dv.was !== 'custom' || dc !== cur.c || dm !== cur.minutes) body.drop = { enabled: true, c: dc, minutes: dm };
+        if (dv.was !== 'custom' || !sameTemp(dc, cur.c) || dm !== cur.minutes) body.drop = { enabled: true, c: dc, minutes: dm };
       } else if (dv.choice === 'off') {
         if (dv.was !== 'off') body.drop = { enabled: false, c: null, minutes: null };
       } else if (dv.was !== 'default') {
@@ -166,7 +194,7 @@
 
   function presetSummary(pr) {
     if (!pr) return '';
-    if (pr.mode === 'target') return 'Target ' + fmtLimit(pr.target) + '\u00a0°C';
+    if (pr.mode === 'target') return 'Target ' + tempLimit(pr.target) + '\u00a0' + deg();
     if (pr.mode === 'range') return 'Range ' + rangeText(pr.low, pr.high);
     return '';
   }
@@ -197,15 +225,15 @@
     if (!name) return { error: 'Give the preset a name.', fields: ['name'] };
     if (name.length > 24) return { error: 'Keep the name to 24 characters or fewer.', fields: ['name'] };
     if (values.mode === 'target') {
-      var t = parseTemp(values.target);
-      if (Number.isNaN(t)) return { error: 'Enter the target as a number, like 75 or 74.5.', fields: ['target'] };
+      var t = typedTemp(values.target);
+      if (Number.isNaN(t)) return { error: 'Enter the target as a number, like ' + exampleTemp(75) + '.', fields: ['target'] };
       if (t === null) return { error: 'Enter the temperature to alert at.', fields: ['target'] };
       return { body: { name: name, mode: 'target', target: t, low: null, high: null } };
     }
     if (values.mode === 'range') {
-      var lo = parseTemp(values.low), hi = parseTemp(values.high);
-      if (Number.isNaN(lo)) return { error: 'Enter the lowest temperature as a number, like 110.', fields: ['low'] };
-      if (Number.isNaN(hi)) return { error: 'Enter the highest temperature as a number, like 150.', fields: ['high'] };
+      var lo = typedTemp(values.low), hi = typedTemp(values.high);
+      if (Number.isNaN(lo)) return { error: 'Enter the lowest temperature as a number, like ' + exampleTemp(110) + '.', fields: ['low'] };
+      if (Number.isNaN(hi)) return { error: 'Enter the highest temperature as a number, like ' + exampleTemp(150) + '.', fields: ['high'] };
       if (lo === null && hi === null) {
         return { error: 'Enter a lowest temperature, a highest, or both.', fields: ['low', 'high'] };
       }
@@ -389,9 +417,9 @@
 
   function fmtRate(rate) {
     if (!isNum(rate)) return '';
-    var r = Math.round(rate * 10) / 10;
-    if (r === 0) return '0.0\u00a0°C/min';
-    return (r > 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '\u00a0°C/min';
+    var r = Math.round(toUnitDelta(rate) * 10) / 10;
+    if (r === 0) return '0.0\u00a0' + deg() + '/min';
+    return (r > 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '\u00a0' + deg() + '/min';
   }
 
   // Status chip for a probe. tone: idle | neutral | ok | warn | hot | cold | ember.
@@ -459,17 +487,17 @@
   function probeSummary(p) {
     if (!p) return '';
     if (p.mode === 'target' && isNum(p.target)) {
-      var t = 'Target ' + fmtLimit(p.target) + '\u00a0°C';
+      var t = 'Target ' + tempLimit(p.target) + '\u00a0' + deg();
       if (!isNum(p.value)) return t;
       var togo = p.target - p.value;
-      if (togo > 0.05 && !p.reached) return t + ', ' + fmtTemp(togo) + '\u00a0°C to go';
+      if (togo > 0.05 && !p.reached) return t + ', ' + deltaText(togo) + '\u00a0' + deg() + ' to go';
       return t + ', reached';
     }
     if (p.mode === 'range' && (isNum(p.low) || isNum(p.high))) {
       var r = 'Range ' + rangeText(p.low, p.high);
       if (!isNum(p.value)) return r;
-      if (isNum(p.high) && p.value > p.high) return r + ', ' + fmtTemp(p.value - p.high) + '\u00a0°C over';
-      if (isNum(p.low) && p.value < p.low) return r + ', ' + fmtTemp(p.low - p.value) + '\u00a0°C under';
+      if (isNum(p.high) && p.value > p.high) return r + ', ' + deltaText(p.value - p.high) + '\u00a0' + deg() + ' over';
+      if (isNum(p.low) && p.value < p.low) return r + ', ' + deltaText(p.low - p.value) + '\u00a0' + deg() + ' under';
       return r;
     }
     return 'No alert set';
@@ -522,14 +550,14 @@
             out.push({
               key: k + 'snoozed-' + p.number, tone: 'quiet', dev: d.id, probe: p.number,
               title: name + ' snoozed',
-              detail: 'Reminds you again in ' + fmtMMSS(p.snoozed_for) + ' if it is still at ' + fmtLimit(p.target) + '\u00a0°C.',
+              detail: 'Reminds you again in ' + fmtMMSS(p.snoozed_for) + ' if it is still at ' + tempLimit(p.target) + '\u00a0' + deg() + '.',
               actions: [{ id: 'ack', label: 'Acknowledge' }]
             });
           } else {
             out.push({
               key: k + 'reached-' + p.number, tone: 'ember', dev: d.id, probe: p.number,
-              title: name + ' reached ' + fmtLimit(p.target) + '\u00a0°C',
-              detail: (isNum(p.value) ? 'Now ' + fmtTemp(p.value) + '\u00a0°C. ' : '') +
+              title: name + ' reached ' + tempLimit(p.target) + '\u00a0' + deg(),
+              detail: (isNum(p.value) ? 'Now ' + tempText(p.value) + '\u00a0' + deg() + '. ' : '') +
                 'Reminding you every ' + (rules.repeat_minutes || 2) + ' min until you acknowledge.',
               actions: [{ id: 'ack', label: 'Acknowledge' },
                 { id: 'snooze', label: 'Snooze ' + (rules.snooze_minutes || 5) + ' min' }]
@@ -543,7 +571,7 @@
             key: k + 'range-' + p.number + '-' + p.range_status, tone: p.range_alerted ? 'bad' : 'warn',
             dev: d.id, probe: p.number,
             title: name + (hot ? ' is too hot' : ' is too cold'),
-            detail: fmtTemp(p.value) + '\u00a0°C, ' + (hot ? 'above ' : 'below ') + fmtLimit(limit) + '\u00a0°C. ' +
+            detail: tempText(p.value) + '\u00a0' + deg() + ', ' + (hot ? 'above ' : 'below ') + tempLimit(limit) + '\u00a0' + deg() + '. ' +
               (p.range_alerted ? 'You\u2019ll get a message when it\u2019s back in range.'
                 : 'Alerting if it stays out for ' + fmtGrace(rules.range_grace_seconds) + '.'),
             actions: []
@@ -554,7 +582,7 @@
           out.push({
             key: k + 'drop-' + p.number, tone: 'warn', dev: d.id, probe: p.number,
             title: name + ' is dropping',
-            detail: 'Now ' + fmtTemp(p.value) + '\u00a0°C, down ' + fmtLimit(dr.c) + '\u00a0°C or more within ' +
+            detail: 'Now ' + tempText(p.value) + '\u00a0' + deg() + ', down ' + deltaLimit(dr.c) + '\u00a0' + deg() + ' or more within ' +
               fmtMinutes(dr.minutes) + '. Check the fire, the lid and that the probe is still in place.',
             actions: []
           });
@@ -564,7 +592,7 @@
           out.push({
             key: k + 'soon-' + p.number, tone: 'info', dev: d.id, probe: p.number,
             title: name + ' is nearly ready',
-            detail: 'About ' + fmtDuration(Math.max(60, eta)) + ' to ' + fmtLimit(p.target) + '\u00a0°C (' +
+            detail: 'About ' + fmtDuration(Math.max(60, eta)) + ' to ' + tempLimit(p.target) + '\u00a0' + deg() + ' (' +
               fmtEtaClock(s.now + eta, s.now) + '). An estimate: big cuts can stall on the way.',
             actions: []
           });
@@ -768,14 +796,14 @@
 
   // "Target 70 °C" / "Range 100–150 °C" / "No alert".
   function alertText(p) {
-    if (p && p.mode === 'target' && isNum(p.target)) return 'Target ' + fmtLimit(p.target) + '\u00a0°C';
+    if (p && p.mode === 'target' && isNum(p.target)) return 'Target ' + tempLimit(p.target) + '\u00a0' + deg();
     if (p && p.mode === 'range' && (isNum(p.low) || isNum(p.high))) return 'Range ' + rangeText(p.low, p.high);
     return 'No alert';
   }
 
   function dropText(drop) {
     if (!drop || !drop.enabled) return 'off';
-    return fmtLimit(drop.c) + '\u00a0°C in ' + fmtMinutes(drop.minutes);
+    return deltaLimit(drop.c) + '\u00a0' + deg() + ' in ' + fmtMinutes(drop.minutes);
   }
 
   // Which of the three drop-alert choices a probe is on. The Pi reports the rule in force plus whether
@@ -850,7 +878,7 @@
   function targetLines(c) {
     var list = (c && c.stats && c.stats.targets_reached) || [];
     return list.map(function (t) {
-      return cookProbeName(c, t.probe) + ' hit ' + (isNum(t.target) ? fmtLimit(t.target) + '\u00a0°C' : 'its target') +
+      return cookProbeName(c, t.probe) + ' hit ' + (isNum(t.target) ? tempLimit(t.target) + '\u00a0' + deg() : 'its target') +
         (isNum(t.after_seconds) ? ' after ' + fmtDuration(t.after_seconds) : '');
     });
   }
@@ -866,11 +894,11 @@
   // One line of a cook's timeline.
   function eventInfo(ev, c) {
     var name = ev.probe ? cookProbeName(c, ev.probe) : '';
-    var v = isNum(ev.value) ? fmtTemp(ev.value) + '\u00a0°C' : '';
+    var v = isNum(ev.value) ? tempText(ev.value) + '\u00a0' + deg() : '';
     var title, detail = '', tone = 'info';
     if (ev.kind === 'target') {
       var t = parseTemp(ev.detail);
-      title = name + ' reached ' + (isNum(t) ? fmtLimit(t) + '\u00a0°C' : 'its target');
+      title = name + ' reached ' + (isNum(t) ? tempLimit(t) + '\u00a0' + deg() : 'its target');
       detail = v ? 'Reading ' + v : '';
       tone = 'ember';
     } else if (ev.kind === 'heads_up') {
@@ -921,7 +949,7 @@
         help: 'How long a probe must stay outside its range before you get an alert. 0 = straight away.' }
     ] },
     { title: 'Drop alerts', fields: [
-      { name: 'drop_c', label: 'A fall of', unit: '°C', step: 1,
+      { name: 'drop_c', label: 'A fall of', unit: '°C', temp: 'delta', step: 1,
         help: 'Alert when a probe falls this far below its recent peak: the fire dying, the lid left open or a probe pulled out. A probe can have its own rule in its set-up.' },
       { name: 'drop_minutes', label: 'Within', unit: 'min', step: 1,
         help: 'The peak is the highest reading of this many minutes.' },
@@ -1025,6 +1053,9 @@
     targetLines: targetLines, cookPeaks: cookPeaks, eventInfo: eventInfo,
     settingGroups: settingGroups, fmtSetting: fmtSetting, parseSetting: parseSetting, stepSetting: stepSetting,
     suggestDeviceName: suggestDeviceName, checkDeviceName: checkDeviceName, removeBlocker: removeBlocker,
+    setUnit: setUnit, getUnit: getUnit, deg: deg, toUnit: toUnit, toUnitDelta: toUnitDelta, fromUnit: fromUnit,
+    fromUnitDelta: fromUnitDelta, tempText: tempText, tempLimit: tempLimit, deltaText: deltaText, deltaLimit: deltaLimit,
+    sameTemp: sameTemp, typedTemp: typedTemp, exampleTemp: exampleTemp,
     PROBE_COUNT: PROBE_COUNT, GAP_SECONDS: GAP_SECONDS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = BBQ;

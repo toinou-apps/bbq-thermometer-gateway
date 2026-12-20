@@ -70,7 +70,8 @@ Dark mode follows your phone's setting.
 
 Tap a probe, then **Set up**.
 
-1. **Name** it ("Brisket", "Grill").
+1. **Name** it ("Brisket", "Grill"). Temperatures are typed in the unit
+   chosen in Settings → Units (°C or °F).
 2. Choose what it watches:
    - **Target** — for meat. Alerts when it reaches a temperature, e.g. 75 °C
      for chicken.
@@ -182,6 +183,9 @@ Every cook is kept for a year. Tap one to see:
   signal. Only the ones listed here are used. Removing one keeps its history.
 - **Probes:** names and alerts for every probe, without going to the Cook page.
 - **Presets:** add, change and delete presets.
+- **Units:** **°C Celsius** (the default) or **°F Fahrenheit**. Applies to
+  every phone and tablet, and to the alerts. Targets you already set keep
+  their temperature: 70 °C simply shows as 158 °F.
 - **Alerts and timings:** how often Ready repeats, how long Snooze lasts, the
   Nearly-ready warning, the drop alert and more. Changes save as you make them.
 - **Notifications:** whether phone alerts are set up, and **Send test
@@ -200,4 +204,4 @@ Every cook is kept for a year. Tap one to see:
   Notifications say which one, e.g. "Smoker · Brisket reached 93 °C".
 - **No battery level:** the thermometer doesn't broadcast it. Keep spare
   batteries for long cooks.
-- **Temperatures are in °C.**
+- **Prefer Fahrenheit?** Settings → Units → **°F Fahrenheit**.
