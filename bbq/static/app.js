@@ -680,14 +680,8 @@
         detail: 'This page reconnects by itself when it\u2019s done, usually within a few minutes.',
         actions: []
       });
-    } else if (up.available && up.latest && !anyCooking(s)) {
-      // Not during a cook: nothing to do about it then, and it would only add noise.
-      out.push({
-        key: 'update', tone: 'info', title: 'Update available: ' + up.latest.version,
-        detail: 'You have ' + up.current + '. Install it from Settings when you\u2019re not cooking.',
-        actions: [{ id: 'update', label: 'See update' }]
-      });
     }
+    // An update that is available or planned shows as a button in the top bar instead (ui.js).
     out.sort(function (a, b) { return TONE_RANK[a.tone] - TONE_RANK[b.tone]; });
     return out;
   }

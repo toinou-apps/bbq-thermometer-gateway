@@ -282,6 +282,10 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
 }
 .conn-item .icon { width: 1.125rem; height: 1.125rem; }
 .conn-text { display: none; }
+/* Update available: always labelled, in the accent colour, so it's noticed. */
+.upd-chip { text-decoration: none; background: var(--nav-tint); color: var(--nav); }
+.upd-chip[data-state="planned"], .upd-chip[data-state="running"] { background: var(--tile); color: var(--ink); }
+@media (max-width: 379px) { .upd-text { display: none; } }
 .conn-dot { width: 0.5625rem; height: 0.5625rem; border-radius: 50%; background: var(--idle); }
 .conn-item[data-state="ok"] .conn-dot { background: var(--ok-bg); }
 .conn-item[data-state="bad"] { background: var(--bad-tint); color: var(--bad-ink); }
