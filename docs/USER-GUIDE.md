@@ -152,7 +152,25 @@ quiet for 5 minutes (switched off, battery dead, out of range), you get a
 - After End cook, leaving the thermometer on while the meat rests won't start
   a new cook. A new one starts automatically once the thermometer has been
   off for 30 minutes, or straight away with **Start cook**.
+- This also holds after an update restarts the Pi's software. After a real
+  power cut the Pi can't tell how long the thermometer was off, so a cook
+  starts as usual and you never miss alerts.
 - If the Pi restarts (power cut), the cook carries on where it was.
+
+### Resuming a cook
+
+Ended a cook by mistake, or the power was off for a long time? For 12 hours
+after a cook ends, the Cook page offers **Resume last cook** next to
+**Start new cook**. Resuming carries on with the same chart and the same
+entry in History, and alerts you already dealt with don't come back.
+
+If a new cook started by itself (for example the Pi was off for more than
+2 hours during a cook and the old one was closed), a banner says
+**A new cook started by itself** for its first hour:
+
+- **Resume last cook** folds the new cook into the old one: one chart from
+  start to finish, one entry in History.
+- **Keep new cook** keeps them apart and hides the question.
 
 ## History
 

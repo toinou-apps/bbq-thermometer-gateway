@@ -68,13 +68,13 @@ def dev(gw, device_id=DEV):
 def make_gateway(tmp_path):
     created = []
 
-    def _make(cfg=None, path=None, mono=None, wall=None, devices=(("Smoker", ADDR),)):
+    def _make(cfg=None, path=None, mono=None, wall=None, devices=(("Smoker", ADDR),), boot_id=None):
         cfg = cfg or Config()
         if devices is not None and not cfg.devices:
             cfg.devices = [DeviceConfig(name, address) for name, address in devices]
         cfg.storage.path = path or str(tmp_path / "bbq.db")
         gw = Gateway(cfg, Store(cfg.storage.path), FakeNotifier(), FakePinger(), source="simulate",
-                     clock=mono or Clock(1000.0), wall=wall or Clock(1_765_800_000.0))
+                     clock=mono or Clock(1000.0), wall=wall or Clock(1_765_800_000.0), boot_id=boot_id)
         created.append(gw)
         return gw
 

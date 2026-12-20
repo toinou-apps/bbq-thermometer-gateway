@@ -424,6 +424,22 @@ async def cook_end(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "changed": _device(request).end_cook("manual")})
 
 
+async def cook_resume(request: web.Request) -> web.Response:
+    body = await _body(request)
+    cook_id = body.get("cook_id")
+    if not isinstance(cook_id, int) or isinstance(cook_id, bool):
+        return _error("cook_id must be a number")
+    try:
+        _device(request).resume_cook(cook_id)
+    except ValueError as exc:
+        return _error(str(exc), status=409)
+    return web.json_response({"ok": True, "changed": True})
+
+
+async def cook_keep_new(request: web.Request) -> web.Response:
+    return web.json_response({"ok": True, "changed": _device(request).keep_new_cook()})
+
+
 async def test_notification(request: web.Request) -> web.Response:
     gw = request.app[GATEWAY]
     if not gw.notifier.cfg.enabled:
@@ -498,6 +514,8 @@ def make_app(gateway: Gateway, hostname: str | None = None) -> web.Application:
     r.add_post("/api/devices/{device}/probes/{probe}/snooze", snooze)
     r.add_post("/api/devices/{device}/cook/start", cook_start)
     r.add_post("/api/devices/{device}/cook/end", cook_end)
+    r.add_post("/api/devices/{device}/cook/resume", cook_resume)
+    r.add_post("/api/devices/{device}/cook/keep-new", cook_keep_new)
     r.add_post("/api/test-notification", test_notification)
     r.add_post("/api/update/check", update_check)
     r.add_post("/api/update/install", update_install)

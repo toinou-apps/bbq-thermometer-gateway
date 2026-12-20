@@ -53,6 +53,7 @@ class Gateway:
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         updater: Updater | None = None,
+        boot_id: str | None = None,
     ):
         self.cfg = cfg
         # No updater given (tests, tools): one that never goes online.
@@ -62,6 +63,8 @@ class Gateway:
         self.notifier = notifier
         self.pinger = pinger
         self.source = source
+        # Tells a restart of the service (same boot) from a reboot; None: treat every start as a reboot.
+        self.boot_id = boot_id
         self.clock = clock
         self.wall = wall
         self.presets = Presets(store)
@@ -116,7 +119,8 @@ class Gateway:
             self.store.adopt_cooks(address)
         name = self._renamed.get(address, name)
         device = Device(self.cfg, self.store, name=name, address=address, multi=False, legacy=legacy,
-                        clock=self.clock, wall=self.wall, notify=self._notify, cook_changed=self._cook_changed)
+                        clock=self.clock, wall=self.wall, notify=self._notify, cook_changed=self._cook_changed,
+                        boot_id=self.boot_id)
         self.devices[device.id] = device
         self._by_address[device.address] = device
         self._sources[device.id] = source

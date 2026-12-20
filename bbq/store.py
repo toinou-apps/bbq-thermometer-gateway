@@ -193,6 +193,27 @@ class Store:
                 (ts, reason, cook_id),
             )
 
+    def last_ended_cook(self, device: str, before_id: int | None = None) -> dict[str, Any] | None:
+        """The most recently ended cook of a device (older than before_id when given)."""
+        row = self._db.execute(
+            "SELECT * FROM cooks WHERE device = ? AND ended_at IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 1",
+            (device, before_id if before_id is not None else 2**62)).fetchone()
+        return _cook(row) if row else None
+
+    def reopen_cook(self, cook_id: int) -> None:
+        """Make an ended cook the active one again."""
+        with self._db:
+            self._db.execute("UPDATE cooks SET ended_at = NULL, end_reason = NULL WHERE id = ?", (cook_id,))
+
+    def merge_cook(self, source_id: int, into_id: int) -> None:
+        """Move a cook's samples and events into another cook, then delete it."""
+        self._buffer = [(into_id if row[0] == source_id else row[0], *row[1:]) for row in self._buffer]
+        self.flush()
+        with self._db:
+            self._db.execute("UPDATE samples SET cook_id = ? WHERE cook_id = ?", (into_id, source_id))
+            self._db.execute("UPDATE events SET cook_id = ? WHERE cook_id = ?", (into_id, source_id))
+            self._db.execute("DELETE FROM cooks WHERE id = ?", (source_id,))
+
     def active_cook(self, device: str | None = None) -> dict[str, Any] | None:
         if device is None:
             row = self._db.execute(

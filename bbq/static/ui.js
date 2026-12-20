@@ -489,6 +489,8 @@
       action(devPath(a.dev, '/probes/' + a.probe + '/snooze'), {},
         'Snoozed for ' + ((state && state.rules && state.rules.snooze_minutes) || 5) + ' min').then(done, done);
     } else if (id === 'start') startCook(a.dev).then(done, done);
+    else if (id === 'resume') resumeCook(a.dev, a.cookId).then(done, done);
+    else if (id === 'keepnew') action(devPath(a.dev, '/cook/keep-new'), {}, 'Kept as a new cook').then(done, done);
   }
 
   // The thermometer switcher; only shown with two or more.
@@ -787,10 +789,16 @@
   function renderCook(d) {
     setText($('cook-title'), isMulti() ? 'Cook on ' + d.name : 'Cook');
     var c = d.cook || {}, rules = state.rules || {};
+    var resume = !c.active && c.resumable;
     $('btn-start').hidden = !!c.active;
+    $('btn-resume').hidden = !resume;
     $('btn-end').hidden = !c.active;
     $('btn-start').disabled = !conn.online;
+    $('btn-resume').disabled = !conn.online;
     $('btn-end').disabled = !conn.online;
+    // With a cook to resume, Resume is the main button and Start the other choice.
+    $('btn-start').classList.toggle('btn-primary', !resume);
+    setText($('btn-start'), resume ? 'Start new cook' : 'Start cook');
     if (c.active) {
       setText($('cook-text'), c.started_at
         ? 'Cooking since ' + fmtClock(c.started_at) + ' (' + fmtDuration(state.now - c.started_at) + ').'
@@ -798,7 +806,10 @@
       setText($('cook-hint'), 'End the cook when the food is off, so the thermometer going quiet doesn\u2019t alert you.');
     } else {
       setText($('cook-text'), 'Not cooking. Alerts are off.');
-      setText($('cook-hint'), c.auto_start_blocked
+      setText($('cook-hint'), resume
+        ? 'Your last cook ' + B.endedText(resume, state.now) + '. Resume it to carry on with the same chart and ' +
+          'history, or start a new one.'
+        : c.auto_start_blocked
         ? 'The next cook starts by itself once the thermometer has been off for ' + (rules.new_cook_gap_minutes || 30) +
           ' min, or press Start cook now.'
         : 'A cook starts by itself when a probe is plugged in. You can also start one now.');
@@ -1196,6 +1207,14 @@
     }, function () {});
   }
 
+  function resumeCook(devId, cookId) {
+    if (cookId == null) return Promise.resolve();
+    return action(devPath(devId, '/cook/resume'), { cook_id: cookId }, 'Cook resumed').then(function () {
+      if (devId !== selDev) selectDevice(devId);
+      loadCooks();
+    }, function () {});
+  }
+
   function openEndDialog(devId, opener) {
     var d = devById(devId);
     if (!d) return;
@@ -1203,7 +1222,8 @@
     setText($('end-title'), isMulti() ? 'End the cook on ' + d.name + '?' : 'End this cook?');
     var r = (state && state.rules) || {};
     setText($('end-text'), 'Alerts stop and this cook moves to History. A new cook won\u2019t start by itself until ' +
-      'the thermometer has been off for ' + (r.new_cook_gap_minutes || 30) + ' min, unless you press Start cook.');
+      'the thermometer has been off for ' + (r.new_cook_gap_minutes || 30) + ' min, unless you press Start cook. ' +
+      'Ended by mistake? Resume it from this page for the next 12 hours.');
     $('end-confirm').disabled = false;
     openModal($('end-dialog'), opener);
     $('end-cancel').focus();
@@ -1466,6 +1486,13 @@
     $('hero-setup').addEventListener('click', function () {
       var d = curDev();
       if (d) openProbeDialog(d.id, heroNumber(d), $('hero-setup'));
+    });
+    $('btn-resume').addEventListener('click', function () {
+      var b = $('btn-resume'), d = curDev();
+      var r = d && d.cook && d.cook.resumable;
+      if (!r) return;
+      b.disabled = true;
+      resumeCook(d.id, r.cook_id).then(function () { b.disabled = false; });
     });
     $('btn-start').addEventListener('click', function () {
       var b = $('btn-start'), d = curDev();

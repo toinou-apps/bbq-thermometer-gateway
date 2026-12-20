@@ -15,6 +15,15 @@ from __future__ import annotations
 from .config import CookConfig
 
 
+def read_boot_id(path: str = "/proc/sys/kernel/random/boot_id") -> str | None:
+    """Linux's id for this boot: the same after a service restart, new after a reboot."""
+    try:
+        with open(path) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
 class CookTracker:
     def __init__(self, cfg: CookConfig, now: float, *, active: bool = False):
         self.cfg = cfg

@@ -82,7 +82,14 @@ A **cook** is one session on one thermometer; history and alerts belong to it.
   (thermometer off, flat battery, out of range, or BBQ Go connected).
 - **After End cook**, a new cook only starts by itself once the thermometer
   has been silent for 30 minutes. Leaving it on while the meat rests doesn't
-  start a new cook and re-arm the alerts.
+  start a new cook and re-arm the alerts. This hold is kept across a restart
+  of the service (an update) but not across a reboot (a power cut), told apart
+  by Linux's boot id: after a reboot the silence can't be measured, and a
+  missed cook is worse than an unwanted one.
+- **Resume:** for 12 hours after a cook ends it can be reopened
+  (`POST /api/devices/{id}/cook/resume`). A cook that started by itself is
+  offered for its first hour to be merged into the previous one: its samples
+  and events move over and it is deleted (`device.py`, `store.merge_cook`).
 - **Restarts:** cooks, acknowledgements and snoozes survive a restart of the
   service or the Pi. If the Pi was off for more than 2 hours, the old cook is
   ended as "stale" instead of paging you.

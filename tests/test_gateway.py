@@ -382,7 +382,8 @@ async def test_state_shape(make_gateway):
     assert set(d["probes"][0]) == {"number", "name", "value", "mode", "target", "low", "high", "reached", "acked",
                                    "snoozed_for", "repeats", "range_status", "range_alerted", "preset_id",
                                    "heads_up_sent", "drop", "trend"}
-    assert d["cook"] == {"active": False, "id": None, "started_at": None, "auto_start_blocked": False}
+    assert d["cook"] == {"active": False, "id": None, "started_at": None, "auto_start_blocked": False,
+                         "resumable": None}
     assert s["rules"]["range_grace_seconds"] == 120
 
 
