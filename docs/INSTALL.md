@@ -10,7 +10,7 @@ each step tells you what you should see.
 - [2. Put Raspberry Pi OS on the SD card](#2-put-raspberry-pi-os-on-the-sd-card)
 - [3. Start the Pi](#3-start-the-pi)
 - [4. Connect to the Pi from your computer](#4-connect-to-the-pi-from-your-computer)
-- [5. Install inkbird-bbq](#5-install-inkbird-bbq)
+- [5. Install BBQ Thermometer Gateway](#5-install-bbq-thermometer-gateway)
 - [6. Open the page on your phone](#6-open-the-page-on-your-phone)
 - [7. Add your thermometer](#7-add-your-thermometer)
 - [8. Get alerts on your phone](#8-get-alerts-on-your-phone) (full guide: [Phone alerts](NOTIFICATIONS.md))
@@ -27,7 +27,7 @@ each step tells you what you should see.
 | Model | Status |
 |---|---|
 | Inkbird **IBT-4XS** | ✅ Tested on a real unit |
-| Inkbird **IBT-4XC** | Expected to work: same broadcast format. [Reports welcome](https://github.com/toinou-apps/inkbird-bbq/issues) |
+| Inkbird **IBT-4XC** | Expected to work: same broadcast format. [Reports welcome](https://github.com/toinou-apps/bbq-thermometer-gateway/issues) |
 | Other Inkbird models | ❌ Not supported. The Pi only understands the four-probe IBT-4X broadcast |
 
 ### The Raspberry Pi
@@ -37,7 +37,7 @@ The Pi must run Linux and have Bluetooth. Any of these work:
 | Model | Works? | Cost | Notes |
 |---|---|---|---|
 | **Raspberry Pi 4** (2 GB is plenty) | ✅ Recommended | $$ | Has an Ethernet socket. Best all-rounder |
-| **Raspberry Pi 5** (2 GB is plenty) | ✅ Recommended | $$$ | What inkbird-bbq was built on. Fastest, but more than you need |
+| **Raspberry Pi 5** (2 GB is plenty) | ✅ Recommended | $$$ | What BBQ Thermometer Gateway was built on. Fastest, but more than you need |
 | **Raspberry Pi Zero 2 W** | ✅ Cheapest | $ | Tiny and cheap. Wi-Fi only (no Ethernet socket); installing takes longer |
 | **Raspberry Pi 3 B / 3 B+** | ✅ Works | $$ | Good use for an old Pi you have in a drawer |
 | Raspberry Pi 400 / 500 (keyboard Pi) | ✅ Works | $$ | Fine, if that's what you have |
@@ -130,14 +130,14 @@ You'll type commands on the Pi from your computer, over the network ("SSH").
 
 **You should see:** a prompt like `pi@bbq:~ $`. You're now typing on the Pi.
 
-## 5. Install inkbird-bbq
+## 5. Install BBQ Thermometer Gateway
 
 Copy and paste this whole block into the terminal and press Enter:
 
 ```bash
 sudo apt update && sudo apt install -y git
-git clone https://github.com/toinou-apps/inkbird-bbq.git
-cd inkbird-bbq
+git clone https://github.com/toinou-apps/bbq-thermometer-gateway.git
+cd bbq-thermometer-gateway
 sudo ./deploy/install.sh
 ```
 
@@ -308,10 +308,14 @@ timings, and °C or °F, can also be changed on the page in **Settings**.
 **Update** to the latest version (keeps your settings and history):
 
 ```bash
-cd ~/inkbird-bbq
+cd ~/bbq-thermometer-gateway
 git pull
 sudo ./deploy/install.sh
 ```
+
+If you installed before the project was renamed (December 2026), your folder
+is still called `inkbird-bbq`: use `cd ~/inkbird-bbq` instead. Updating
+still works; GitHub forwards the old address.
 
 **Uninstall:**
 
@@ -345,5 +349,9 @@ sudo systemctl daemon-reload
 | "Permission denied" reading the config | Put `sudo` in front: the file holds your private topic |
 | Service won't start | `journalctl -u bbq -n 50` shows why; settings errors name the setting |
 
-Still stuck? [Open an issue](https://github.com/toinou-apps/inkbird-bbq/issues)
+Still stuck? [Open an issue](https://github.com/toinou-apps/bbq-thermometer-gateway/issues)
 with your Pi model and the output of `journalctl -u bbq -n 50`.
+
+---
+
+<sub>Inkbird, BBQ Go and the names of Inkbird products (such as IBT-4XS and IBT-4XC) are trademarks of their owner, the company behind Inkbird products. BBQ Thermometer Gateway is an independent, unofficial project. It is not made by, affiliated with, sponsored or endorsed by Inkbird. Those names are used only to say which thermometers it works with.</sub>
