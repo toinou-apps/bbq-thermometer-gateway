@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from . import __version__
 from .config import Config
 from .decoder import Frame
 from .device import Device, device_id
@@ -348,6 +349,7 @@ class Gateway:
         now = self.clock()
         return {
             "now": self.wall(),
+            "version": __version__,
             "source": self.source,
             "public_url": self.cfg.web.public_url,
             "radio": dict(self.radio),

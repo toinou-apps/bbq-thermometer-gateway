@@ -420,10 +420,6 @@ body:not([data-view="cook"]) .page { padding-bottom: 1.75rem; }
 }
 .banner-sub { flex: 1 1 9rem; min-width: 0; font-size: 0.88rem; line-height: 1.3125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .banner-sub:empty { display: none; }
-.banner-art {
-  display: none; flex: none; align-self: flex-end; width: auto;
-  fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.3;
-}
 body:not([data-view="cook"]) .alert-info { display: none; }
 @media (min-width: 760px) and (min-height: 800px) {
   body[data-view="cook"] .banner { min-height: clamp(4.5rem, 10vh, 7rem); padding: 0.75rem 1.5rem; border-radius: 1.25rem; gap: 1rem; }
@@ -431,7 +427,6 @@ body:not([data-view="cook"]) .alert-info { display: none; }
   body[data-view="cook"] .banner-text { display: block; height: auto; overflow: visible; }
   body[data-view="cook"] .banner-title { font-size: 1.6rem; line-height: 1.15; }
   body[data-view="cook"] .banner-sub { margin-top: 2px; font-size: 0.98rem; line-height: 1.35; }
-  body[data-view="cook"] .banner-art { display: block; height: clamp(5.25rem, 13vh, 8.25rem); margin: -1rem 1.5rem -1.125rem 0; }
 }
 
 /* ---------- Alerts: compact cards, one or two lines each ---------- */
@@ -1304,3 +1299,6 @@ input:disabled, textarea:disabled { opacity: 0.6; }
 @media (min-width: 960px) and (max-width: 1279px) and (min-height: 760px) {
   .probe-sub { white-space: normal; }
 }
+
+.credit { margin: 1.5rem 0 0.5rem; text-align: center; font-size: 0.82rem; }
+.credit a { color: inherit; }
