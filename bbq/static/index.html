@@ -296,18 +296,13 @@
       <div class="view-head">
         <h2 id="set-h" class="view-title" tabindex="-1">Settings</h2>
       </div>
-      <nav id="set-jump" class="set-jump" aria-label="Settings sections">
-        <a class="jump" href="#/settings/thermometers">Thermometers</a>
-        <a class="jump" href="#/settings/probes">Probes</a>
-        <a class="jump" href="#/settings/presets">Presets</a>
-        <a class="jump" href="#/settings/units">Units</a>
-        <a class="jump" href="#/settings/timings">Alerts and timings</a>
-        <a class="jump" href="#/settings/notify">Notifications</a>
-        <a class="jump" href="#/settings/connection">Connection</a>
-        <a class="jump" href="#/settings/update">Software update</a>
+      <nav id="set-tabs" class="set-tabs" aria-label="Settings sections">
+        <a class="set-tab" href="#/settings/thermometers" data-group="thermometers"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></a>
+        <a class="set-tab" href="#/settings/alerts" data-group="alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Alerts</span></a>
+        <a class="set-tab" href="#/settings/cooking" data-group="cooking"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Presets &amp; units</span></a>
+        <a class="set-tab" href="#/settings/about" data-group="about"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Pi &amp; updates</span></a>
       </nav>
-      <div class="set-grid">
-        <div class="set-col">
+      <div id="setg-thermometers" class="set-group" data-group="thermometers">
           <section id="set-thermometers" class="card" aria-labelledby="th-title">
             <h3 id="th-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></h3>
             <p class="sub">The Pi only listens to the thermometers added here. Others nearby are ignored.</p>
@@ -322,7 +317,22 @@
             <p class="sub">Name each probe and choose what it alerts on: a target for meat, a range for the grill, and a drop alert.</p>
             <div id="set-probe-list" class="set-probes"></div>
           </section>
+      </div>
+      <div id="setg-alerts" class="set-group" data-group="alerts">
+          <section id="set-notify" class="card" aria-labelledby="sn-title">
+            <h3 id="sn-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Phone alerts</span></h3>
+            <dl id="notify-list" class="diag-list"></dl>
+            <button id="btn-test" class="btn" type="button">Send test notification</button>
+            <p id="test-result" class="inline-result" role="status"></p>
+          </section>
 
+          <section id="set-timings" class="card" aria-labelledby="st-title">
+            <h3 id="st-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span>Alerts and timings</span></h3>
+            <p id="st-note" class="sub">Changes are saved as you make them and apply to every thermometer straight away.</p>
+            <div id="set-fields" class="set-fields"></div>
+          </section>
+      </div>
+      <div id="setg-cooking" class="set-group" data-group="cooking">
           <section id="set-presets" class="card" aria-labelledby="spr-title">
             <div class="card-head">
               <h3 id="spr-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Presets</span></h3>
@@ -331,9 +341,7 @@
             <p class="sub">Ready-made settings you can put on any probe with one tap. Changing a preset doesn’t change probes already using it.</p>
             <ul id="sp-list" class="preset-list"></ul>
           </section>
-        </div>
 
-        <div class="set-col">
           <section id="set-units" class="card" aria-labelledby="su-title">
             <h3 id="su-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Units</span></h3>
             <p class="sub">How temperatures are shown on this page and in phone alerts, on every device.</p>
@@ -343,26 +351,19 @@
             </div>
             <p id="units-result" class="inline-result" role="status"></p>
           </section>
-
-          <section id="set-timings" class="card" aria-labelledby="st-title">
-            <h3 id="st-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span>Alerts and timings</span></h3>
-            <p id="st-note" class="sub">Changes are saved as you make them and apply to every thermometer straight away.</p>
-            <div id="set-fields" class="set-fields"></div>
-          </section>
-        </div>
-
-        <div class="set-col">
-          <section id="set-notify" class="card" aria-labelledby="sn-title">
-            <h3 id="sn-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Notifications</span></h3>
-            <dl id="notify-list" class="diag-list"></dl>
-            <button id="btn-test" class="btn" type="button">Send test notification</button>
-            <p id="test-result" class="inline-result" role="status"></p>
-          </section>
-
-          <section id="diag" class="card" aria-labelledby="diag-title">
-            <span id="set-connection" class="anchor"></span>
-            <h3 id="diag-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Connection</span></h3>
-            <dl id="diag-list" class="diag-list"></dl>
+      </div>
+      <div id="setg-about" class="set-group" data-group="about">
+          <section id="set-about" class="card" aria-labelledby="sab-title">
+            <h3 id="sab-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>About</span></h3>
+            <dl id="about-list" class="diag-list"></dl>
+            <ul class="link-list">
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway#readme" target="_blank" rel="noopener">Project page on GitHub</a><span class="sub">github.com/toinou-apps/bbq-thermometer-gateway</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/USER-GUIDE.md" target="_blank" rel="noopener">User guide</a><span class="sub">How to run a cook, alerts, history and settings</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Install guide</a><span class="sub">Setting up a Pi, updating, troubleshooting</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/NOTIFICATIONS.md" target="_blank" rel="noopener">Phone alerts guide</a><span class="sub">Getting alerts with the ntfy app</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/issues" target="_blank" rel="noopener">Report a problem</a><span class="sub">Ask a question or suggest an idea</span></li>
+            </ul>
+            <p class="credit sub">Made by Antoine Debroye · MIT licence · Not affiliated with Inkbird</p>
           </section>
 
           <section id="set-update" class="card" aria-labelledby="su2-title">
@@ -375,9 +376,13 @@
             </div>
             <p id="update-result" class="inline-result" role="status"></p>
           </section>
-        </div>
+
+          <section id="diag" class="card" aria-labelledby="diag-title">
+            <span id="set-connection" class="anchor"></span>
+            <h3 id="diag-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Connection</span></h3>
+            <dl id="diag-list" class="diag-list"></dl>
+          </section>
       </div>
-      <p class="credit sub">BBQ Thermometer Gateway <span id="app-version"></span> · Made by Antoine Debroye · <a href="https://github.com/toinou-apps/bbq-thermometer-gateway" target="_blank" rel="noopener">GitHub</a></p>
     </div>
   </main>
 

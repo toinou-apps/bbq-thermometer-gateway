@@ -71,7 +71,7 @@ Dark mode follows your phone's setting.
 Tap a probe, then **Set up**.
 
 1. **Name** it ("Brisket", "Grill"). Temperatures are typed in the unit
-   chosen in Settings → Units (°C or °F).
+   chosen in Settings → Presets & units (°C or °F).
 2. Choose what it watches:
    - **Target** — for meat. Alerts when it reaches a temperature, e.g. 75 °C
      for chicken.
@@ -140,7 +140,7 @@ Once ntfy is set up (see the **[Phone alerts guide](NOTIFICATIONS.md)**), you ge
 > modes but not the mute switch. That's why Ready alerts repeat until you
 > acknowledge them.
 
-Every timing here can be changed in **Settings → Alerts and timings**.
+Every timing here can be changed in **Settings → Alerts**.
 
 ## Ending a cook
 
@@ -179,23 +179,34 @@ Every cook is kept for a year. Tap one to see:
   <img src="images/settings-desktop-light.png" alt="Settings: thermometers and alert timings" width="900">
 </p>
 
+Settings has four tabs at the top:
+
+**Thermometers**
 - **Thermometers:** rename, add or remove thermometers, and see each one's
   signal. Only the ones listed here are used. Removing one keeps its history.
 - **Probes:** names and alerts for every probe, without going to the Cook page.
+
+**Alerts**
+- **Phone alerts:** whether phone alerts are set up, and **Send test
+  notification**.
+- **Alerts and timings:** how often Ready repeats, how long Snooze lasts, the
+  Nearly-ready warning, the drop alert and more. Changes save as you make them.
+
+**Presets & units**
 - **Presets:** add, change and delete presets.
 - **Units:** **°C Celsius** (the default) or **°F Fahrenheit**. Applies to
   every phone and tablet, and to the alerts. Targets you already set keep
   their temperature: 70 °C simply shows as 158 °F.
-- **Alerts and timings:** how often Ready repeats, how long Snooze lasts, the
-  Nearly-ready warning, the drop alert and more. Changes save as you make them.
-- **Notifications:** whether phone alerts are set up, and **Send test
-  notification**.
+
+**Pi & updates**
+- **About:** the version the Pi runs, when it was last updated, and links to
+  the project page on GitHub, these guides, and where to report a problem.
+- **Software update:** whether a newer version is out. **Update to v…**
+  installs it in a few minutes, keeping your settings and history. It only
+  works when no cook is running. See
+  [Updating](INSTALL.md#10-updating-and-uninstalling).
 - **Connection:** the state of the Pi, Bluetooth and each thermometer, useful
   when something isn't working.
-- **Software update:** which version the Pi runs and whether a newer one is
-  out. **Update to v…** installs it in a few minutes, keeping your settings
-  and history. It only works when no cook is running. See
-  [Updating](INSTALL.md#10-updating-and-uninstalling).
 
 ## Tips
 
@@ -208,4 +219,4 @@ Every cook is kept for a year. Tap one to see:
   Notifications say which one, e.g. "Smoker · Brisket reached 93 °C".
 - **No battery level:** the thermometer doesn't broadcast it. Keep spare
   batteries for long cooks.
-- **Prefer Fahrenheit?** Settings → Units → **°F Fahrenheit**.
+- **Prefer Fahrenheit?** Settings → Presets & units → **°F Fahrenheit**.

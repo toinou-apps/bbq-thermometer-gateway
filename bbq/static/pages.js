@@ -976,7 +976,23 @@
     rows.push(['Pi watchdog (healthchecks.io)', hcText, hc.enabled && hc.last_ping_ok === false ? 'warn' : '']);
     rows.push(['Address for your phone', s.public_url || 'Not set']);
     dlRows($('diag-list'), rows, 'diagSig');
-    setText($('app-version'), s.version ? 'v' + s.version : '');
+  }
+
+  // ----- About -----
+
+  function renderAbout() {
+    var s = UI.state();
+    if (!s) return;
+    var up = s.update || {}, rows = [];
+    var current = up.current || (s.version ? 'v' + s.version : 'Unknown');
+    rows.push(['Version', current]);
+    if (isNum(up.installed_at)) rows.push(['Updated on this Pi', B.fmtDay(up.installed_at, s.now)]);
+    var rel = up.latest;
+    if (rel && rel.version === current && rel.published) {
+      var t = Date.parse(rel.published);
+      if (isFinite(t)) rows.push(['Released', B.fmtDay(t / 1000, s.now).replace(/, .*$/, '')]);
+    }
+    dlRows($('about-list'), rows, 'aboutSig');
   }
 
   // ----- Software update -----
@@ -987,7 +1003,6 @@
     var up = s.update || {}, job = up.job || {}, rows = [];
     var running = !!(up.requested || job.state === 'running');
     var cooking = B.anyCooking(s);
-    rows.push(['This Pi', up.current || (s.version ? 'v' + s.version : 'Unknown')]);
     if (running) {
       rows.push(['Status', (job.message || 'Starting the update') + '\u2026', '']);
     } else if (!up.enabled) {
@@ -1099,6 +1114,7 @@
     renderSetProbes();
     renderNotify();
     renderDiag();
+    renderAbout();
     renderUpdate();
     if (S.settings) renderSetFields();
   }

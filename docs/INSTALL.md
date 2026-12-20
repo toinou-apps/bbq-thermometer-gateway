@@ -217,7 +217,7 @@ Alerts ("Pork shoulder reached 93 °C") are sent with
 2. Tap **+**, type your **ntfy topic** from step 5 (e.g. `bbq-3f9a…`), leave
    the server as ntfy.sh, and tap **Subscribe**.
 3. Allow notifications (on iPhone also **Time Sensitive Notifications**).
-4. **Test it:** on the BBQ page, **Settings → Notifications → Send test
+4. **Test it:** on the BBQ page, **Settings → Alerts → Send test
    notification**.
 
 **You should see:** a test notification on your phone within a few seconds.
@@ -308,8 +308,8 @@ timings, and °C or °F, can also be changed on the page in **Settings**.
 ### Update from the page (version 0.2.0 and later)
 
 When a new version is out, the page shows **Update available** (only when
-you're not cooking). Tap **See update**, or go to **Settings → Software
-update**, read what's new, and tap **Update to v…**.
+you're not cooking). Tap **See update**, or go to **Settings → Pi &
+updates**, read what's new, and tap **Update to v…**.
 
 **You should see:** "Updating the Pi". Readings stop for a few minutes while
 the Pi downloads and installs the new version from GitHub, then the page
