@@ -249,5 +249,48 @@
         "range": "Range (grill)"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BBQ thermometer options",
+        "menu_options": {
+          "notifications": "Phone notifications",
+          "timings": "Alert timings (all thermometers)"
+        }
+      },
+      "notifications": {
+        "title": "Phone notifications",
+        "description": "Choose the phones that get this thermometer's ready-made alerts, with Acknowledge, Snooze and End cook buttons. Leave it empty if you build your own automations from the alert events instead.",
+        "data": {
+          "notify_services": "Phones (notify services)"
+        },
+        "data_description": {
+          "notify_services": "Usually mobile_app_ followed by your phone’s name, from the Home Assistant companion app."
+        }
+      },
+      "timings": {
+        "title": "Alert timings",
+        "description": "Shared by every thermometer, as on the Raspberry Pi gateway. Temperatures are in °C.",
+        "data": {
+          "repeat_minutes": "Repeat a target alert every (minutes)",
+          "max_repeats": "Repeats at most",
+          "snooze_minutes": "Snooze for (minutes)",
+          "range_grace_seconds": "Out of range for this long before alerting (seconds)",
+          "lost_contact_minutes": "Lost contact after (minutes)",
+          "trend_window_minutes": "Rise rate measured over (minutes)",
+          "heads_up_minutes": "Heads-up before ready (minutes, 0 = off)",
+          "drop_c": "Dropping alert: a fall of (°C)",
+          "drop_minutes": "Dropping alert: within (minutes)",
+          "drop_grace_seconds": "Dropping for this long before alerting (seconds)"
+        }
+      }
+    },
+    "error": {
+      "invalid_setting": "One of the values is outside its limits."
+    },
+    "abort": {
+      "not_loaded": "Set up a thermometer first."
+    }
   }
 }
