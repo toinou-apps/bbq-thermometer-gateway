@@ -1,4 +1,4 @@
-"""Services for scripts and automations: set_probe, acknowledge, snooze."""
+"""Services for scripts and automations: set_probe, apply_preset, acknowledge, snooze."""
 
 from __future__ import annotations
 
@@ -30,6 +30,13 @@ SET_PROBE = vol.Schema({
     vol.Optional("target"): vol.Any(None, TEMPERATURE),
     vol.Optional("low"): vol.Any(None, TEMPERATURE),
     vol.Optional("high"): vol.Any(None, TEMPERATURE),
+})
+
+
+APPLY_PRESET = vol.Schema({
+    **BASE,
+    vol.Required("preset"): cv.string,
+    vol.Optional("rename", default=True): cv.boolean,
 })
 
 
@@ -65,6 +72,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def snooze(call: ServiceCall) -> None:
         _thermometer(hass, call.data[ATTR_DEVICE_ID]).snooze(call.data[ATTR_PROBE])
 
+    async def apply_preset(call: ServiceCall) -> None:
+        thermometer = _thermometer(hass, call.data[ATTR_DEVICE_ID])
+        wanted = call.data["preset"].strip().casefold()
+        # By name (what people type) or id.
+        preset = next((p for p in thermometer.domain.presets.list()
+                       if p["id"] == call.data["preset"] or p["name"].casefold() == wanted), None)
+        if preset is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_preset",
+                                         translation_placeholders={"preset": call.data["preset"]})
+        try:
+            thermometer.apply_preset(call.data[ATTR_PROBE], preset["id"], rename=call.data["rename"])
+        except ProbeSettingError as err:
+            raise_setting_error(err)
+
     hass.services.async_register(DOMAIN, "set_probe", set_probe, schema=SET_PROBE)
+    hass.services.async_register(DOMAIN, "apply_preset", apply_preset, schema=APPLY_PRESET)
     hass.services.async_register(DOMAIN, "acknowledge", acknowledge, schema=vol.Schema(BASE))
     hass.services.async_register(DOMAIN, "snooze", snooze, schema=vol.Schema(BASE))

@@ -28,6 +28,7 @@ from .core.models import Notice
 from .archive import FILE_NAME as ARCHIVE_FILE
 from .archive import FLUSH_SECONDS as ARCHIVE_FLUSH_SECONDS
 from .archive import PURGE_SECONDS, RETENTION_DAYS, HistoryArchive
+from .core.presets import Presets
 from .core.settings import Settings
 from .memstore import Store
 from .phone import PhoneNotifier
@@ -111,6 +112,7 @@ class DomainData:
     # One config and one set of alert timings for every thermometer, as on the Pi.
     cfg: Config
     settings: Settings
+    presets: Presets
     thermometers: dict[str, BBQThermometer] = field(default_factory=dict)
 
     @callback
@@ -160,7 +162,7 @@ async def async_get_domain_data(hass: HomeAssistant, key: Any) -> DomainData:
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop)
         cfg = build_config(hass)
         data = DomainData(ha_store=ha_store, store=store, saver=saver, archive=archive, boot_id=boot_id,
-                          cfg=cfg, settings=Settings(cfg, store))
+                          cfg=cfg, settings=Settings(cfg, store), presets=Presets(store))
         hass.data[key] = data
         return data
 
@@ -275,6 +277,16 @@ class BBQThermometer:
             self.phone.clear(f"target:{probe}")
         self.async_refresh()
         return done
+
+    @callback
+    def apply_preset(self, probe: int, preset_id: str, rename: bool = True) -> None:
+        """As the Pi's Gateway.apply_preset: KeyError for an unknown preset,
+        ProbeSettingError for one that no longer validates."""
+        preset = self.domain.presets.get(preset_id)
+        self.probe_settings.apply_preset(probe, preset)
+        if rename:
+            self.device.set_name(probe, preset["name"])
+        self.async_refresh()
 
     @callback
     def snooze(self, probe: int) -> bool:

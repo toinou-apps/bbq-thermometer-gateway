@@ -139,6 +139,9 @@
           "target": "Target (meat)",
           "range": "Range (grill)"
         }
+      },
+      "probe_preset": {
+        "name": "Probe {probe} preset"
       }
     },
     "switch": {
@@ -179,6 +182,9 @@
     },
     "nothing_to_resume": {
       "message": "There is no recent cook to go back to."
+    },
+    "unknown_preset": {
+      "message": "There is no preset called {preset}."
     }
   },
   "services": {
@@ -237,6 +243,28 @@
         "probe": {
           "name": "Probe",
           "description": "Probe number, 1 to 4."
+        }
+      }
+    },
+    "apply_preset": {
+      "name": "Apply a preset",
+      "description": "Gives a probe a preset's alert (for example Chicken, 75 °C), as on the Pi page.",
+      "fields": {
+        "device_id": {
+          "name": "Thermometer",
+          "description": "The BBQ thermometer."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "Probe number, 1 to 4."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "The preset's name, as on the page's Presets list."
+        },
+        "rename": {
+          "name": "Rename the probe",
+          "description": "Name the probe after the preset (on by default, as on the Pi)."
         }
       }
     }
