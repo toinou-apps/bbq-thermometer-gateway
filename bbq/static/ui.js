@@ -78,11 +78,14 @@
     opts = opts || {};
     if (ctrl) opts.signal = ctrl.signal;
     opts.cache = 'no-store';
-    return fetch(url, opts).then(function (r) {
+    // In Home Assistant the host maps the path and adds its login; on the Pi this is a plain fetch.
+    var h = B.host();
+    var sent = h && typeof h.fetch === 'function' ? h.fetch(B.apiUrl(url), opts) : fetch(B.apiUrl(url), opts);
+    return sent.then(function (r) {
       clearTimeout(timer);
       return r.json().catch(function () { return null; }).then(function (data) {
         if (!r.ok) {
-          var err = new Error((data && data.error) || ('The Pi answered with error ' + r.status));
+          var err = new Error((data && data.error) || (B.theHost(true) + ' answered with error ' + r.status));
           err.status = r.status;
           throw err;
         }
@@ -90,7 +93,7 @@
       });
     }, function (e) {
       clearTimeout(timer);
-      throw new Error(e && e.name === 'AbortError' ? 'The Pi took too long to answer.' : 'Can\u2019t reach the Pi.');
+      throw new Error(e && e.name === 'AbortError' ? B.theHost(true) + ' took too long to answer.' : 'Can\u2019t reach ' + B.theHost() + '.');
     });
   }
 
@@ -211,11 +214,53 @@
     }
   }
 
+  // Live updates from a host (Home Assistant's websocket), dressed as an EventSource for the code below:
+  // readyState 1 once a state arrived, 2 once it failed or was closed.
+  function hostStream(h, onState, onError) {
+    var stream = { readyState: 0, stop: null };
+    stream.close = function () {
+      stream.readyState = 2;
+      var f = stream.stop;
+      stream.stop = null;
+      if (typeof f === 'function') { try { f(); } catch (e) { /* ignore */ } }
+    };
+    var stop = null;
+    try {
+      stop = h.subscribe(function (s) {
+        if (stream.readyState === 2) return;
+        stream.readyState = 1;
+        onState(s);
+      }, function (err) {
+        if (stream.readyState === 2) return;
+        stream.close();
+        onError(err);
+      });
+    } catch (e) {
+      stream.readyState = 2;
+      setTimeout(function () { onError(e); }, 0);
+      return stream;
+    }
+    stream.stop = stop;
+    if (stream.readyState === 2) stream.close();
+    return stream;
+  }
+
   function connectSse() {
     clearTimeout(esRetryTimer);
     if (es) es.close();
+    var h = B.host();
+    if (h && typeof h.subscribe === 'function') {
+      es = hostStream(h, function (s) {
+        conn.sse = true;
+        try { receive(s); } catch (e) { /* ignore a malformed state */ }
+      }, function () {
+        conn.sse = false;
+        esRetryTimer = setTimeout(connectSse, 5000);
+      });
+      return;
+    }
     if (typeof EventSource === 'undefined') return;
-    es = new EventSource('/api/events');
+    es = new EventSource(B.apiUrl('/api/events'));
     es.addEventListener('state', function (ev) {
       conn.sse = true;
       try { receive(JSON.parse(ev.data)); } catch (e) { /* ignore a malformed frame */ }
@@ -370,7 +415,7 @@
       }
       var soon = conn.online && v.tone === 'ok' ? nextReady() : null;
       if (soon) meta.push(soon.name + ' ready ' + soon.clock);
-      if (state.source && state.source !== 'ble') meta.push(state.source === 'simulate' ? 'simulated data' : 'replayed data');
+      if (state.source && state.source !== 'ble' && state.source !== 'home_assistant') meta.push(state.source === 'simulate' ? 'simulated data' : 'replayed data');
     }
     var line = meta.join(', ');
     setText($('bar-meta'), line.charAt(0).toUpperCase() + line.slice(1));
@@ -396,12 +441,12 @@
     var running = !!(up.requested || job.state === 'running');
     var ver = up.latest ? up.latest.version : '';
     var st = running ? 'running' : up.after_cook ? 'planned' : up.available && up.latest ? 'available' : '';
-    chip.hidden = !st || !conn.online && st !== 'running';
+    chip.hidden = !B.feature('update') || !st || !conn.online && st !== 'running';
     if (chip.hidden) return;
     setAttr(chip, 'data-state', st);
     setText($('upd-text'), st === 'running' ? 'Updating' : st === 'planned' ? 'Planned' : 'Update');
-    var long = st === 'running' ? 'Updating the Pi' + (job.version ? ' to ' + job.version : '')
-      : st === 'planned' ? 'The Pi updates to ' + ver + ' when the cook ends'
+    var long = st === 'running' ? 'Updating ' + B.theHost() + (job.version ? ' to ' + job.version : '')
+      : st === 'planned' ? B.theHost(true) + ' updates to ' + ver + ' when the cook ends'
       : 'Update available: ' + ver + '. Tap to see it.';
     setAttr(chip, 'title', long);
     setAttr(chip, 'aria-label', long);
@@ -412,9 +457,10 @@
     var d = state ? curDev() : null;
     var btText, btState, level = 0, btLong;
     var radio = (state && state.radio) || {};
-    if (!state) { btText = ''; btState = 'wait'; btLong = 'Bluetooth: waiting for the Pi'; }
-    else if (!conn.online) { btText = ''; btState = 'idle'; btLong = 'Bluetooth signal unknown while the Pi can\u2019t be reached'; }
-    else if (radio.ok === false) { btText = 'Bluetooth off'; btState = 'bad'; btLong = 'Bluetooth isn\u2019t working on the Pi'; }
+    var on = B.host() ? 'in ' + B.theHost() : 'on the Pi';
+    if (!state) { btText = ''; btState = 'wait'; btLong = 'Bluetooth: waiting for ' + B.theHost(); }
+    else if (!conn.online) { btText = ''; btState = 'idle'; btLong = 'Bluetooth signal unknown while ' + B.theHost() + ' can\u2019t be reached'; }
+    else if (radio.ok === false) { btText = 'Bluetooth off'; btState = 'bad'; btLong = 'Bluetooth isn\u2019t working ' + on; }
     else if (!d) { btText = 'No thermometer'; btState = 'idle'; btLong = 'No thermometer yet'; }
     else {
       var l = d.link || {};
@@ -437,9 +483,9 @@
     var piText = !conn.online ? 'Offline' : state ? 'Live' : 'Connecting';
     setAttr(pi, 'data-state', !conn.online ? 'bad' : state ? 'ok' : 'wait');
     setText($('conn-pi-text'), piText);
-    var label = btLong + '. Pi ' + (!conn.online ? 'can\u2019t be reached' : state ? 'connected' : 'connecting') + '. Open connection details.';
+    var label = btLong + '. ' + B.hostLabel() + ' ' + (!conn.online ? 'can\u2019t be reached' : state ? 'connected' : 'connecting') + '. Open connection details.';
     setAttr($('conn'), 'aria-label', label);
-    setAttr($('conn'), 'title', btLong + '. Pi: ' + piText.toLowerCase());
+    setAttr($('conn'), 'title', btLong + '. ' + B.hostLabel() + ': ' + piText.toLowerCase());
   }
 
   var ALERT_ICON = { offline: 'offline', bad: 'alert-circle', ember: 'flame', warn: 'alert-circle', quiet: 'clock', info: 'pause-circle' };
@@ -668,7 +714,7 @@
     if (!plugged) note = 'Nothing in socket ' + n + '. Plug a probe in to see its temperature.';
     else if (!conn.online) {
       since = conn.lastUpdate || state.now;
-      note = 'From ' + fmtClock(since) + ', before the Pi went quiet.';
+      note = 'From ' + fmtClock(since) + ', before ' + B.theHost() + ' went quiet.';
     } else if (stale) {
       var sil = d.link && d.link.silence_seconds;
       since = isNum(sil) ? state.now - sil : null;
@@ -1339,8 +1385,7 @@
     var csv = $('chart-csv');
     csv.hidden = !src;
     if (src) {
-      csv.href = '/api/cooks/' + encodeURIComponent(src.id) + '/csv';
-      csv.setAttribute('download', 'cook-' + src.id + '.csv');
+      setDownload(csv, '/api/cooks/' + encodeURIComponent(src.id) + '/csv', 'cook-' + src.id + '.csv');
       csv.setAttribute('aria-label', 'Download this cook as a CSV file');
     }
     if (route.view !== 'cook') return;
@@ -1467,9 +1512,48 @@
     } catch (e) { wakeLock = null; }
   }
 
+  // ---------- Host (Home Assistant) ----------
+
+  // A CSV link. On the Pi a plain download link; a host with download() (Home Assistant, which needs its
+  // login on the request) fetches the file itself when the link is clicked.
+  function setDownload(a, path, filename) {
+    a.href = B.apiUrl(path);
+    a.setAttribute('download', filename);
+    a.setAttribute('data-api-path', path);
+  }
+
+  function onDownloadClick(ev) {
+    var h = B.host();
+    if (!h || typeof h.download !== 'function') return;
+    var a = ev.target.closest ? ev.target.closest('a[data-api-path]') : null;
+    if (!a) return;
+    ev.preventDefault();
+    var done = h.download(a.getAttribute('data-api-path'), a.getAttribute('download') || 'cook.csv');
+    if (done && done.then) done.then(null, function (e) { toast('Download failed. ' + sentence((e && e.message) || ''), true); });
+  }
+
+  // Static parts of the page that differ in a host: data-feature="x" is hidden while that feature is off,
+  // data-pi-only is hidden in any host, and data-host-text replaces the text ({host} = "Home Assistant") unless
+  // the feature named by data-host-text-unless is on.
+  function applyHost() {
+    if (!B.host()) return;
+    document.documentElement.setAttribute('data-host', B.host().name || 'host');
+    each(document.querySelectorAll('[data-feature]'), function (n) {
+      if (!B.feature(n.getAttribute('data-feature'))) n.hidden = true;
+    });
+    each(document.querySelectorAll('[data-pi-only]'), function (n) { n.hidden = true; });
+    each(document.querySelectorAll('[data-host-text]'), function (n) {
+      var unless = n.getAttribute('data-host-text-unless');
+      if (unless && B.feature(unless)) return;
+      n.textContent = n.getAttribute('data-host-text').replace(/\{host\}/g, B.hostLabel());
+    });
+  }
+
   // ---------- Wiring ----------
 
   function start() {
+    applyHost();
+    document.addEventListener('click', onDownloadClick);
     buildProbeRows();
     document.addEventListener('pointerdown', function () { lastPointer = true; }, true);
     document.addEventListener('keydown', function (ev) {
@@ -1657,7 +1741,7 @@
 
   window.BBQUI = {
     $: $, el: el, icon: icon, setText: setText, setAttr: setAttr, each: each, on: on, toast: toast,
-    getJSON: getJSON, post: post, send: send, refreshState: refreshState, loadCooks: loadCooks,
+    getJSON: getJSON, post: post, send: send, refreshState: refreshState, loadCooks: loadCooks, setDownload: setDownload,
     state: function () { return state; }, conn: conn, cooks: function () { return cooks; },
     route: function () { return route; }, navigate: navigate,
     devices: devices, devById: devById, isMulti: isMulti, curDev: curDev, devPath: devPath, probeName: probeName,

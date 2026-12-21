@@ -1,1 +1,2 @@
 pytest-homeassistant[bluetooth]==2026.12.3
+home-assistant-frontend==20261125.7  # the frontend HA 2026.12.3 requires: the integration registers a sidebar panel

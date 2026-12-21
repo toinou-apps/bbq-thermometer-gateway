@@ -11,6 +11,8 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 from .services import async_setup_services
+from .page import async_setup_page
+from .panel import async_setup_panel
 from .runtime import BBQThermometer, DomainData, async_get_domain_data
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT, Platform.NUMBER,
@@ -23,6 +25,9 @@ type BBQConfigEntry = ConfigEntry[BBQThermometer]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
+    # The Pi's page in a "BBQ" sidebar panel, with its API (page.py, panel.py).
+    gateway = await async_setup_page(hass)
+    await async_setup_panel(hass, gateway.version)
     return True
 
 
@@ -53,6 +58,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: BBQConfigEntry) -> None
     domain = await async_get_domain_data(hass, DATA)
     address = entry.data[CONF_ADDRESS].upper()
     device_key = "".join(ch for ch in address.lower() if ch.isalnum())
+    # Keep its name, so its past cooks stay labelled on the page's History (as on the Pi).
+    names = domain.store.get_setting("device_names") or {}
+    names[address] = entry.title
+    domain.store.set_setting("device_names", names)
     domain.store.delete_settings(f"device:{device_key}:")
     domain.store.forget_device(address)
     await domain.ha_store.async_save(domain.store.data())

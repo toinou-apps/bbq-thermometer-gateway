@@ -232,7 +232,7 @@
     $('cd-missing').hidden = !H.missing;
     $('cd-body').hidden = H.missing || !c;
     if (H.missing) {
-      setText($('cd-missing'), 'That cook isn\u2019t on the Pi any more. It may have been deleted, or cleared out after the retention period.');
+      setText($('cd-missing'), 'That cook isn\u2019t on ' + B.theHost() + ' any more. It may have been deleted, or cleared out after the retention period.');
       return;
     }
     if (!c) return;
@@ -331,10 +331,9 @@
     var del = $('cd-delete');
     del.disabled = running || !UI.conn.online;
     setText($('cd-delete-help'), running ? 'This cook is still running. End the cook first, then you can delete it.'
-      : 'Removes its chart, readings and notes from the Pi for good.');
+      : 'Removes its chart, readings and notes from ' + B.theHost() + ' for good.');
     var csv = $('cd-csv');
-    csv.href = '/api/cooks/' + encodeURIComponent(c.id) + '/csv';
-    csv.setAttribute('download', 'cook-' + c.id + '.csv');
+    UI.setDownload(csv, '/api/cooks/' + encodeURIComponent(c.id) + '/csv', 'cook-' + c.id + '.csv');
     csv.setAttribute('aria-label', 'Download ' + title + ' as a CSV file');
     renderDetailChart();
   }
@@ -411,7 +410,7 @@
     var title = B.cookTitle(c, nowTs()), id = c.id;
     UI.confirmSheet({
       title: 'Delete this cook?',
-      text: title + (c.device_name ? ' on ' + c.device_name : '') + ': its chart, readings and notes are removed from the Pi for good.',
+      text: title + (c.device_name ? ' on ' + c.device_name : '') + ': its chart, readings and notes are removed from ' + B.theHost() + ' for good.',
       confirm: 'Delete cook', cancel: 'Keep it',
       run: function () {
         return UI.send('DELETE', '/api/cooks/' + id, {}).then(function () {
@@ -452,12 +451,17 @@
     if (!s) return;
     var list = UI.devices(), alerts = UI.alerts();
     var ul = $('th-list');
+    var canAdd = B.feature('add_device'), canRemove = B.feature('remove_device');
+    // In Home Assistant thermometers are added there: say where instead of offering the nearby list.
+    var hostHelp = $('th-host-help');
+    setText(hostHelp, !canAdd && s.devices_help ? s.devices_help : '');
+    hostHelp.hidden = canAdd || !s.devices_help;
     var sig = list.map(function (d) { return d.id; }).join('|') + '#' + (s.auto_lock !== false);
     if (sig !== S.thSig) {
       S.thSig = sig;
       ul.textContent = '';
       if (!list.length) {
-        ul.appendChild(el('li', 'empty', s.auto_lock !== false
+        ul.appendChild(el('li', 'empty', !canAdd ? 'None yet.' : s.auto_lock !== false
           ? 'None yet. The first thermometer the Pi hears is used automatically: switch yours on and close the BBQ Go app.'
           : 'None added. Add yours from the list below.'));
       }
@@ -492,6 +496,7 @@
         li.appendChild(meta);
         li.appendChild(el('p', 'th-address sub'));
         var foot = el('div', 'th-foot');
+        foot.hidden = !canRemove;
         var rm = el('button', 'btn btn-sm btn-quiet btn-quiet-danger th-remove', 'Remove');
         rm.type = 'button';
         var why = el('p', 'help th-why');
@@ -540,6 +545,7 @@
     });
 
     // Nearby thermometers that are not registered: never used, only offered.
+    if (!canAdd) return;
     var near = s.unknown_devices || [];
     var nl = $('th-nearby');
     var nsig = near.map(function (u) { return u.address; }).join('|');
@@ -613,7 +619,7 @@
     if (!d || B.removeBlocker(d)) return;
     UI.confirmSheet({
       title: 'Remove ' + d.name + '?',
-      text: 'The Pi stops listening to this thermometer. Its history is kept. You can add it again later.',
+      text: B.theHost(true) + ' stops listening to this thermometer. Its history is kept. You can add it again later.',
       confirm: 'Remove', cancel: 'Keep it',
       run: function () {
         return UI.send('DELETE', UI.devPath(id), {}).then(function () {
@@ -731,7 +737,7 @@
       S.loading = false;
       if (!S.settings) {
         $('set-fields').textContent = '';
-        $('set-fields').appendChild(el('p', 'empty', 'Can\u2019t load these from the Pi right now.'));
+        $('set-fields').appendChild(el('p', 'empty', 'Can\u2019t load these from ' + B.theHost() + ' right now.'));
         S.fieldSig = '';
       }
     });
@@ -761,7 +767,7 @@
       S.fieldSig = sig;
       box.textContent = '';
       groups.forEach(function (g) {
-        var fs = el('fieldset', 'set-group');
+        var fs = el('fieldset', 'set-fieldset');
         fs.appendChild(el('legend', null, g.title));
         g.fields.forEach(function (f) {
           var row = el('div', 'set-field');
@@ -909,11 +915,24 @@
     var s = UI.state();
     if (!s) return;
     var n = s.notify || {}, rows = [];
-    var status;
-    if (!n.enabled) status = 'Not set up. Alerts only show on this page. To get them on your phone, add an ntfy topic to config.toml on the Pi and restart the bbq service.';
-    else if (n.failing) status = 'Failing. Keep this page open so you don\u2019t miss an alert.';
-    else status = n.last_success ? 'Working' : 'Set up, nothing sent yet';
-    rows.push(['Phone alerts (ntfy)', status, !n.enabled || n.failing ? 'warn' : 'ok']);
+    var status, ntfy = B.feature('ntfy');
+    if (ntfy) {
+      if (!n.enabled) status = 'Not set up. Alerts only show on this page. To get them on your phone, add an ntfy topic to config.toml on the Pi and restart the bbq service.';
+      else if (n.failing) status = 'Failing. Keep this page open so you don\u2019t miss an alert.';
+      else status = n.last_success ? 'Working' : 'Set up, nothing sent yet';
+      rows.push(['Phone alerts (ntfy)', status, !n.enabled || n.failing ? 'warn' : 'ok']);
+    } else {
+      // Home Assistant picks the phones; show which, and where to change them.
+      if (n.phones) {
+        var names = n.phones.map(function (ph) { return typeof ph === 'string' ? ph : (ph && (ph.name || ph.id)) || ''; })
+          .filter(function (x) { return x; });
+        rows.push(['Phones', names.length ? names.join(', ') : 'None chosen yet', names.length ? '' : 'warn']);
+      }
+      if (n.enabled && n.failing) rows.push(['Phone alerts', 'Failing. Keep this page open so you don\u2019t miss an alert.', 'warn']);
+    }
+    var help = $('notify-help');
+    setText(help, !ntfy && n.help ? n.help : '');
+    help.hidden = ntfy || !n.help;
     if (n.enabled && n.last_success) rows.push(['Last sent', B.fmtDay(n.last_success, s.now)]);
     if (n.enabled && n.last_error) rows.push([n.failing ? 'The problem' : 'Last problem', sentence(n.last_error), n.failing ? 'warn' : '']);
     if (n.enabled && n.pending) rows.push(['Waiting to send', String(n.pending)]);
@@ -944,7 +963,7 @@
     if (!s) return;
     var rows = [], hc = s.healthchecks || {}, radio = s.radio || {}, conn = UI.conn;
     var multi = UI.isMulti();
-    rows.push(['This page and the Pi', !conn.online ? 'Can\u2019t reach the Pi. Last update ' + B.fmtClock(conn.lastUpdate || s.now) + '.'
+    rows.push(['This page and ' + B.theHost(), !conn.online ? 'Can\u2019t reach ' + B.theHost() + '. Last update ' + B.fmtClock(conn.lastUpdate || s.now) + '.'
       : conn.sse ? 'Connected, live updates' : 'Connected, checking every few seconds', conn.online ? '' : 'warn']);
     UI.devices().forEach(function (d) {
       var l = d.link || {};
@@ -955,10 +974,10 @@
       rows.push([multi ? d.name + ': Address' : 'Thermometer', (multi ? '' : d.name + ', ') + (d.address || 'unknown address')]);
     });
     if (!UI.devices().length) {
-      rows.push(['Thermometers', s.auto_lock !== false ? 'None heard yet. The first one heard is used.' : 'None added yet', 'warn']);
+      rows.push(['Thermometers', s.auto_lock !== false && B.feature('add_device') ? 'None heard yet. The first one heard is used.' : 'None added yet', 'warn']);
     }
     var near = (s.unknown_devices || []).length;
-    if (near) {
+    if (near && B.feature('add_device')) {
       rows.push(['Nearby, not added', near + (near === 1 ? ' other thermometer is' : ' other thermometers are') +
         ' in range and ignored. You can add one under Thermometers.']);
     }
@@ -973,8 +992,8 @@
     else if (hc.last_ping_ok === false) hcText = 'Failing' + (hc.last_error ? ': ' + hc.last_error : '');
     else if (hc.last_ping_ok) hcText = 'Pinging, last ping OK';
     else hcText = 'Starting';
-    rows.push(['Pi watchdog (healthchecks.io)', hcText, hc.enabled && hc.last_ping_ok === false ? 'warn' : '']);
-    rows.push(['Address for your phone', s.public_url || 'Not set']);
+    if (B.feature('healthchecks')) rows.push(['Pi watchdog (healthchecks.io)', hcText, hc.enabled && hc.last_ping_ok === false ? 'warn' : '']);
+    if (B.feature('public_url')) rows.push(['Address for your phone', s.public_url || 'Not set']);
     dlRows($('diag-list'), rows, 'diagSig');
   }
 
@@ -986,7 +1005,7 @@
     var up = s.update || {}, rows = [];
     var current = up.current || (s.version ? 'v' + s.version : 'Unknown');
     rows.push(['Version', current]);
-    if (isNum(up.installed_at)) rows.push(['Updated on this Pi', B.fmtDay(up.installed_at, s.now)]);
+    if (isNum(up.installed_at) && B.feature('update')) rows.push(['Updated on this Pi', B.fmtDay(up.installed_at, s.now)]);
     var rel = up.latest;
     if (rel && rel.version === current && rel.published) {
       var t = Date.parse(rel.published);
@@ -999,7 +1018,7 @@
 
   function renderUpdate() {
     var s = UI.state();
-    if (!s) return;
+    if (!s || !B.feature('update')) return;
     var up = s.update || {}, job = up.job || {}, rows = [];
     var running = !!(up.requested || job.state === 'running');
     var cooking = B.anyCooking(s);

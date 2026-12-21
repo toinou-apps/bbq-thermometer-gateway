@@ -12,6 +12,21 @@
 
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
 
+  // ----- Host: what serves this page. On the Pi nothing is set. Home Assistant shows the same page in
+  // its sidebar and defines window.BBQ_HOST before this script: {name, label, url(path), fetch(url, opts),
+  // subscribe(onState, onError), download(path, filename), features: {update, units, ntfy, add_device,
+  // remove_device, public_url, healthchecks}}. -----
+
+  function host() { return (typeof window !== 'undefined' && window.BBQ_HOST) || null; }
+  // What people call the thing serving the page: "Pi" or "Home Assistant".
+  function hostLabel() { var h = host(); return h ? h.label || 'Home Assistant' : 'Pi'; }
+  // The same in a sentence: "the Pi" / "Home Assistant", and "The Pi" / "Home Assistant" to start one.
+  function theHost(capital) { return host() ? hostLabel() : (capital ? 'The Pi' : 'the Pi'); }
+  // Pi-only parts of the page (updates, units, ntfy...) are on with no host, and off unless a host turns them on.
+  function feature(name) { var h = host(); return !h || !!(h.features && h.features[name]); }
+  // A page API path ('/api/state') as the URL to request.
+  function apiUrl(path) { var h = host(); return h && typeof h.url === 'function' ? h.url(path) : path; }
+
   function fmtTemp(v, digits) {
     if (!isNum(v)) return '--';
     return v.toFixed(digits == null ? 1 : digits);
@@ -512,9 +527,10 @@
     conn = conn || { online: true };
     if (!conn.online) {
       out.push({
-        key: 'offline', tone: 'offline', title: 'Can\u2019t reach the Pi',
+        key: 'offline', tone: 'offline', title: 'Can\u2019t reach ' + theHost(),
         detail: s ? 'Readings below are from ' + fmtClock(conn.lastUpdate || s.now) + '. Still trying to reconnect.'
-          : 'Check the Pi is on and your phone is on the same network or Tailscale.',
+          : host() ? 'Check ' + theHost() + ' is running and this device can reach it.'
+            : 'Check the Pi is on and your phone is on the same network or Tailscale.',
         actions: []
       });
     }
@@ -633,10 +649,13 @@
     }
     var radio = s.radio || {};
     if (radio.ok === false && conn.online) {
+      var piRadio = !host() && s.source !== 'home_assistant';
       out.push({
-        key: 'radio', tone: 'bad', title: 'Bluetooth isn\u2019t working on the Pi',
-        detail: 'No thermometer can be heard until this is fixed. On the Pi, try: sudo rfkill unblock bluetooth, ' +
-          'then sudo systemctl restart bluetooth. ' + (radio.error ? 'Details: ' + sentence(radio.error) : ''),
+        key: 'radio', tone: 'bad', title: 'Bluetooth isn\u2019t working ' + (piRadio ? 'on the Pi' : 'in ' + theHost()),
+        detail: 'No thermometer can be heard until this is fixed. ' + (piRadio
+          ? 'On the Pi, try: sudo rfkill unblock bluetooth, then sudo systemctl restart bluetooth. '
+          : 'Check the Bluetooth adapter or proxy in ' + theHost() + '. ') +
+          (radio.error ? 'Details: ' + sentence(radio.error) : ''),
         actions: []
       });
     }
@@ -644,7 +663,11 @@
       var heard = (s.unknown_devices || []).length;
       // Only registered thermometers are used. On a fresh install (nothing registered yet) the Pi
       // adopts the first one it hears.
-      out.push(s.auto_lock !== false ? {
+      out.push(!feature('add_device') ? {
+        key: 'no-devices', tone: 'info', title: 'No thermometer set up',
+        detail: s.devices_help ? sentence(s.devices_help) : 'Switch your thermometer on and close the BBQ Go app.',
+        actions: [{ id: 'thermometers', label: 'Open Thermometers' }]
+      } : s.auto_lock !== false ? {
         key: 'no-devices', tone: 'info', title: 'Waiting for your thermometer',
         detail: 'Switch it on and close the BBQ Go app. The first one the Pi hears is used automatically, ' +
           'usually within a minute. You can rename or change it later in Settings, under Thermometers.',
@@ -665,7 +688,7 @@
       });
     }
     var hc = s.healthchecks || {};
-    if (hc.enabled && hc.active && hc.last_ping_ok === false) {
+    if (feature('healthchecks') && hc.enabled && hc.active && hc.last_ping_ok === false) {
       out.push({
         key: 'hc', tone: 'warn', title: 'Pi watchdog pings are failing',
         detail: 'Healthchecks.io may report the Pi as down. ' + (hc.last_error ? sentence(hc.last_error) : ''),
@@ -674,7 +697,7 @@
     }
     var up = s.update || {};
     var job = up.job || {};
-    if (up.requested || job.state === 'running') {
+    if (feature('update') && (up.requested || job.state === 'running')) {
       out.push({
         key: 'update', tone: 'info', title: 'Updating the Pi' + (job.version ? ' to ' + job.version : ''),
         detail: 'This page reconnects by itself when it\u2019s done, usually within a few minutes.',
@@ -697,7 +720,7 @@
 
   // The one-sentence answer to "is everything OK?". tone: ok | idle | warn | bad | ember | offline.
   function verdict(s, alerts) {
-    if (!s && (!alerts || !alerts.length)) return { tone: 'idle', text: 'Connecting to the Pi\u2026' };
+    if (!s && (!alerts || !alerts.length)) return { tone: 'idle', text: 'Connecting to ' + theHost() + '\u2026' };
     var urgent = (alerts || []).filter(function (a) { return a.tone !== 'info' && a.tone !== 'quiet'; });
     if (urgent.length > 1) {
       if (urgent[0].tone === 'offline') return { tone: 'offline', text: urgent[0].title };
@@ -706,7 +729,7 @@
     if (urgent.length === 1) return { tone: urgent[0].tone, text: urgent[0].title };
     if (s && !anyCooking(s)) {
       if (s.devices && s.devices.length) return { tone: 'idle', text: 'Not cooking' };
-      return { tone: 'idle', text: s.auto_lock !== false ? 'Waiting for your thermometer' : 'No thermometer set up' };
+      return { tone: 'idle', text: s.auto_lock !== false && feature('add_device') ? 'Waiting for your thermometer' : 'No thermometer set up' };
     }
     return { tone: 'ok', text: 'All on track' };
   }
@@ -748,6 +771,7 @@
     if (src === 'ble') return 'Bluetooth';
     if (src === 'simulate') return 'Simulated cook (test mode)';
     if (src === 'replay') return 'Replay of a recorded capture';
+    if (src === 'home_assistant') return 'Home Assistant Bluetooth';
     return String(src || 'unknown');
   }
 
@@ -878,7 +902,7 @@
   // "ended at 18:15 when you pressed End cook": for the offer to resume a cook.
   function endedText(r, now) {
     var why = { manual: 'when you pressed End cook', auto: 'after the thermometer went quiet',
-      stale: 'while the Pi was off', removed: 'when its thermometer was removed' }[r.end_reason] || '';
+      stale: 'while ' + theHost() + ' was off', removed: 'when its thermometer was removed' }[r.end_reason] || '';
     var at = isNum(r.ended_at) ? fmtDay(r.ended_at, now) : '';
     return (r.name ? '(' + r.name + ') ' : '') + 'ended' + (at ? ' ' + dayPhrase(at) : '') + (why ? ' ' + why : '');
   }
@@ -1066,6 +1090,7 @@
   function removeBlocker(d) {
     if (!d) return '';
     if (d.removable === false || d.source === 'config') {
+      if (host()) return 'It can\u2019t be removed from here.';
       return 'Listed in config.toml on the Pi. Remove it there, then restart the bbq service.';
     }
     if (d.cook && d.cook.active) return 'It is cooking. End the cook on ' + d.name + ' first.';
@@ -1094,6 +1119,7 @@
     setUnit: setUnit, getUnit: getUnit, deg: deg, toUnit: toUnit, toUnitDelta: toUnitDelta, fromUnit: fromUnit,
     fromUnitDelta: fromUnitDelta, tempText: tempText, tempLimit: tempLimit, deltaText: deltaText, deltaLimit: deltaLimit,
     sameTemp: sameTemp, typedTemp: typedTemp, exampleTemp: exampleTemp,
+    host: host, hostLabel: hostLabel, theHost: theHost, feature: feature, apiUrl: apiUrl,
     PROBE_COUNT: PROBE_COUNT, GAP_SECONDS: GAP_SECONDS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = BBQ;

@@ -117,7 +117,7 @@
     <section id="bar" class="banner" data-tone="idle" aria-label="Status">
       <svg class="banner-icon" aria-hidden="true"><use id="bar-icon" href="#i-pause-circle"/></svg>
       <div class="banner-text">
-        <h2 id="verdict-text" class="banner-title">Connecting to the Pi…</h2>
+        <h2 id="verdict-text" class="banner-title" data-host-text="Connecting to {host}…">Connecting to the Pi…</h2>
         <p id="bar-meta" class="banner-sub"></p>
       </div>
     </section>
@@ -304,17 +304,18 @@
       <nav id="set-tabs" class="set-tabs" aria-label="Settings sections">
         <a class="set-tab" href="#/settings/thermometers" data-group="thermometers"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></a>
         <a class="set-tab" href="#/settings/alerts" data-group="alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Alerts</span></a>
-        <a class="set-tab" href="#/settings/cooking" data-group="cooking"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Presets &amp; units</span></a>
-        <a class="set-tab" href="#/settings/about" data-group="about"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Pi &amp; updates</span></a>
+        <a class="set-tab" href="#/settings/cooking" data-group="cooking"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span data-host-text="Presets" data-host-text-unless="units">Presets &amp; units</span></a>
+        <a class="set-tab" href="#/settings/about" data-group="about"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span data-host-text="About" data-host-text-unless="update">Pi &amp; updates</span></a>
       </nav>
       <div id="setg-thermometers" class="set-group" data-group="thermometers">
           <section id="set-thermometers" class="card" aria-labelledby="th-title">
             <h3 id="th-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></h3>
-            <p class="sub">The Pi only listens to the thermometers added here. Others nearby are ignored.</p>
+            <p class="sub" data-host-text="Only the thermometers set up in {host} are used. Others nearby are ignored.">The Pi only listens to the thermometers added here. Others nearby are ignored.</p>
             <ul id="th-list" class="th-list"></ul>
-            <h4 class="sub-title">Nearby, not added</h4>
-            <ul id="th-nearby" class="th-list th-nearby"></ul>
-            <p class="help">The strongest signal is usually the one next to the Pi. To be sure, switch yours off and on and see which one disappears.</p>
+            <p id="th-host-help" class="help" hidden></p>
+            <h4 class="sub-title" data-feature="add_device">Nearby, not added</h4>
+            <ul id="th-nearby" class="th-list th-nearby" data-feature="add_device"></ul>
+            <p class="help" data-feature="add_device">The strongest signal is usually the one next to the Pi. To be sure, switch yours off and on and see which one disappears.</p>
           </section>
 
           <section id="set-probes" class="card" aria-labelledby="sp-title">
@@ -327,8 +328,9 @@
           <section id="set-notify" class="card" aria-labelledby="sn-title">
             <h3 id="sn-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Phone alerts</span></h3>
             <dl id="notify-list" class="diag-list"></dl>
-            <button id="btn-test" class="btn" type="button">Send test notification</button>
-            <p id="test-result" class="inline-result" role="status"></p>
+            <p id="notify-help" class="help" hidden></p>
+            <button id="btn-test" class="btn" type="button" data-feature="ntfy">Send test notification</button>
+            <p id="test-result" class="inline-result" role="status" data-feature="ntfy"></p>
           </section>
 
           <section id="set-timings" class="card" aria-labelledby="st-title">
@@ -347,7 +349,7 @@
             <ul id="sp-list" class="preset-list"></ul>
           </section>
 
-          <section id="set-units" class="card" aria-labelledby="su-title">
+          <section id="set-units" class="card" data-feature="units" aria-labelledby="su-title">
             <h3 id="su-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Units</span></h3>
             <p class="sub">How temperatures are shown on this page and in phone alerts, on every device.</p>
             <div id="units-seg" class="seg" role="group" aria-label="Temperature unit">
@@ -364,14 +366,14 @@
             <ul class="link-list">
               <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway#readme" target="_blank" rel="noopener">Project page on GitHub</a><span class="sub">github.com/toinou-apps/bbq-thermometer-gateway</span></li>
               <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/USER-GUIDE.md" target="_blank" rel="noopener">User guide</a><span class="sub">How to run a cook, alerts, history and settings</span></li>
-              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Install guide</a><span class="sub">Setting up a Pi, updating, troubleshooting</span></li>
-              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/NOTIFICATIONS.md" target="_blank" rel="noopener">Phone alerts guide</a><span class="sub">Getting alerts with the ntfy app</span></li>
+              <li data-pi-only><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Install guide</a><span class="sub">Setting up a Pi, updating, troubleshooting</span></li>
+              <li data-feature="ntfy"><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/NOTIFICATIONS.md" target="_blank" rel="noopener">Phone alerts guide</a><span class="sub">Getting alerts with the ntfy app</span></li>
               <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/issues" target="_blank" rel="noopener">Report a problem</a><span class="sub">Ask a question or suggest an idea</span></li>
             </ul>
             <p class="credit sub">Made by Antoine Debroye · MIT licence · Not affiliated with Inkbird</p>
           </section>
 
-          <section id="set-update" class="card" aria-labelledby="su2-title">
+          <section id="set-update" class="card" data-feature="update" aria-labelledby="su2-title">
             <h3 id="su2-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Software update</span></h3>
             <dl id="update-list" class="diag-list"></dl>
             <p id="update-notes" class="help update-notes" hidden></p>

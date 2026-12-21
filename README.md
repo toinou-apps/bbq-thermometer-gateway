@@ -11,6 +11,7 @@
   <a href="docs/INSTALL.md"><b>Install guide</b></a> ·
   <a href="docs/NOTIFICATIONS.md"><b>Phone alerts</b></a> ·
   <a href="docs/USER-GUIDE.md"><b>User guide</b></a> ·
+  <a href="docs/HOME-ASSISTANT.md"><b>Home Assistant</b></a> ·
   <a href="#faq"><b>FAQ</b></a>
 </p>
 
@@ -83,6 +84,12 @@ Set it up once; after that you just switch the thermometer on.
     <td align="center" width="50%"><img src="docs/images/settings-desktop-light.png" alt="Settings: thermometers and alert timings"><br><sub><b>Settings</b>: your thermometers and every alert timing</sub></td>
   </tr>
 </table>
+
+> [!TIP]
+> **Run Home Assistant?** You don't need a Pi: install the **BBQ Thermometer**
+> integration from HACS. You get the same page in Home Assistant's sidebar,
+> entities for your dashboards and alert events for your automations. See the
+> **[Home Assistant guide](docs/HOME-ASSISTANT.md)**.
 
 ## What you need
 
@@ -196,6 +203,7 @@ change targets: don't expose it to the internet (use Tailscale instead).
 - **[Installation guide](docs/INSTALL.md)** — what to buy, step-by-step setup, alerts, remote access, troubleshooting
 - **[Phone alerts guide](docs/NOTIFICATIONS.md)** — set up ntfy on iPhone and Android, step by step
 - **[User guide](docs/USER-GUIDE.md)** — the screens, setting up probes, alerts, history and settings
+- **[Home Assistant](docs/HOME-ASSISTANT.md)** — no Pi: the same page, entities and alerts in Home Assistant, installed with HACS
 - **[How it works inside](docs/HOW-IT-WORKS.md)** — the radio format, alert rules, the estimate and storage
 - **[All settings](config.example.toml)** — every option with its default
 

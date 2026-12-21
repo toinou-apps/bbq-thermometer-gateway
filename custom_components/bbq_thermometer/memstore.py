@@ -206,6 +206,20 @@ class Store:
             self._doc["cooks"].remove(cook)
         self._changed()
 
+    def delete_cook(self, cook_id: int) -> bool:
+        """Delete a cook (the page's History). Refuses an active cook, as bbq/store.py does."""
+        cook = self._find(cook_id)
+        if cook is None:
+            return False
+        if cook["ended_at"] is None:
+            raise ValueError("end the cook before deleting it")
+        self._on_change("delete_cook", (cook_id,))
+        self._doc["cooks"].remove(cook)
+        self._doc["samples"].pop(str(cook_id), None)
+        self._doc["events"].pop(str(cook_id), None)
+        self._changed()
+        return True
+
     def active_cook(self, device: str | None = None) -> dict[str, Any] | None:
         found = [c for c in self._doc["cooks"]
                  if c["ended_at"] is None and (device is None or c["device"] == device)]
