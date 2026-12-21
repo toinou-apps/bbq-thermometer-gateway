@@ -74,10 +74,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def apply_preset(call: ServiceCall) -> None:
         thermometer = _thermometer(hass, call.data[ATTR_DEVICE_ID])
-        wanted = call.data["preset"].strip().casefold()
-        # By name (what people type) or id.
-        preset = next((p for p in thermometer.domain.presets.list()
-                       if p["id"] == call.data["preset"] or p["name"].casefold() == wanted), None)
+        wanted = " ".join(call.data["preset"].split()).casefold()  # as names are stored
+        presets = thermometer.domain.presets.list()
+        # By name (what people type), else by id.
+        preset = (next((p for p in presets if p["name"].casefold() == wanted), None)
+                  or next((p for p in presets if p["id"] == call.data["preset"].strip()), None))
         if preset is None:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_preset",
                                          translation_placeholders={"preset": call.data["preset"]})

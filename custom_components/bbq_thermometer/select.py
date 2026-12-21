@@ -66,8 +66,17 @@ class ProbePreset(BBQEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        preset_id = self.thermometer.probe_settings.preset_id(self.probe)
-        return next((p["name"] for p in self._presets if p["id"] == preset_id), None)
+        """The preset, while the probe still has its values: as the Pi page's "In use",
+        which a preset edited since it was applied no longer is (so it can be applied again)."""
+        settings = self.thermometer.probe_settings
+        preset_id = settings.preset_id(self.probe)
+        preset = next((p for p in self._presets if p["id"] == preset_id), None)
+        if preset is None or preset["mode"] != settings.mode(self.probe):
+            return None
+        fields = ("target",) if preset["mode"] == "target" else ("low", "high")
+        if any(preset[f] != settings.value(self.probe, f) for f in fields):
+            return None
+        return preset["name"]
 
     @callback
     def _handle_tick(self) -> None:
