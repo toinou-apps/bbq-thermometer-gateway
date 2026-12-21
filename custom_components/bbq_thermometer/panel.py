@@ -11,6 +11,7 @@ as Home Assistant's own frontend files are; every API call needs it.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from aiohttp import web
@@ -33,6 +34,9 @@ PANEL_ELEMENT = "bbq-thermometer-panel"
 def page_html(source: str, version: str) -> str:
     """The Pi's index.html, pointed at this integration's copies of its files."""
     html = source.replace('"/static/', f'"{STATIC_URL}/')
+    # The page's own ?v=N, plus the integration's version: after an update through HACS the
+    # browser fetches every script again, never mixing a cached one with a newer ha-host.js.
+    html = re.sub(r'(\?v=[\w.-]+)"', rf'\1-{version}"', html)
     host = f'<script src="{FRONTEND_URL}/ha-host.js?v={version}"></script>\n  '
     first = html.index("<script src=")
     return html[:first] + host + html[first:]

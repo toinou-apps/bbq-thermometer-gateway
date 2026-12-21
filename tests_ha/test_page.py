@@ -164,3 +164,12 @@ async def test_live_state_over_websocket(hass: HomeAssistant, setup, freezer, ha
     await tick(hass, freezer)
     later = await ws.receive_json()
     assert later["event"]["devices"][0]["probes"][0]["value"] == 70.0
+
+
+async def test_rename_in_home_assistant_reaches_the_page(hass: HomeAssistant, setup, hass_client) -> None:
+    """Renaming the entry in Home Assistant renames the thermometer on the page at once, no reload."""
+    hass.config_entries.async_update_entry(setup, title="Kamado")
+    await hass.async_block_till_done()
+    client = await hass_client()
+    state = await (await client.get(f"{API}/state")).json()
+    assert state["devices"][0]["name"] == "Kamado"

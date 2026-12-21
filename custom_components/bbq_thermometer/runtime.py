@@ -220,6 +220,14 @@ class BBQThermometer:
             self.hass, self._on_tick, timedelta(seconds=TICK_SECONDS), name=f"{self.entry.title} tick"))
         self.phone.async_start()
         self._unsubs.append(self.phone.async_stop)
+        self._unsubs.append(self.entry.add_update_listener(self._on_entry_updated))
+
+    async def _on_entry_updated(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        """Renamed in Home Assistant (the entry's title): the page and alerts use the new name at once."""
+        if entry.title != self.device.name:
+            self.device.name = entry.title
+            self.domain.relabel()
+            self.async_refresh()
 
     @callback
     def async_stop(self) -> None:
@@ -288,7 +296,8 @@ class BBQThermometer:
         registry = dr.async_get(self.hass)
         found = registry.async_get_device_by_identifier((DOMAIN, self.address), self.entry.entry_id)
         if found is not None:
-            registry.async_update_device(found.id, name=name)
+            # name_by_user (a rename in Home Assistant) would hide the new name: replace it too.
+            registry.async_update_device(found.id, name=name, name_by_user=name if found.name_by_user else None)
         self.domain.relabel()
         self.async_refresh()
 

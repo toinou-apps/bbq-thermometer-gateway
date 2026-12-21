@@ -23,6 +23,8 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+import logging
+
 import voluptuous as vol
 from aiohttp import web
 
@@ -41,6 +43,8 @@ from .probes import ProbeSettingError
 if TYPE_CHECKING:
     from .archive import ArchiveStore
     from .runtime import BBQThermometer, DomainData
+
+_LOGGER = logging.getLogger(__name__)
 
 API = "/api/bbq_thermometer"
 STATE_INTERVAL = 1.0  # seconds, as the Pi's server-sent events
@@ -139,6 +143,10 @@ class PageGateway:
     def default_names(self) -> list[str]:
         return list(self.domain.cfg.probe_names)
 
+    def refresh_all(self) -> None:
+        for thermometer in self.domain.thermometers.values():
+            thermometer.async_refresh()
+
 
 def cook_summary(store: ArchiveStore, cook: dict[str, Any], devices: dict[str, dict[str, Any]],
                  renamed: dict[str, str], default_names: list[str], now: float) -> dict[str, Any]:
@@ -193,14 +201,33 @@ def _probe(value: str) -> int:
 
 
 def _cook_id(value: str) -> int:
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise PageError("not found", HTTPStatus.NOT_FOUND) from exc
+    """A cook id from the URL: digits only, and within what the archive (SQLite) can hold."""
+    if not value.isascii() or not value.isdigit() or not 0 < int(value) < 2**63:
+        raise PageError("not found", HTTPStatus.NOT_FOUND)
+    return int(value)
 
 
 def _ok(**extra: Any) -> web.Response:
     return web.json_response({"ok": True, **extra})
+
+
+ADMIN_ONLY = "Only a Home Assistant administrator can change this"
+
+
+def _admin(handler):
+    """Changes to the setup (names, alert settings, presets, history): administrators only,
+    as Home Assistant's own options and device settings. Running a cook is for everyone.
+    403 with the page's JSON error, not Home Assistant's 401, which would count as a failed login."""
+    import functools  # noqa: PLC0415
+
+    @functools.wraps(handler)
+    async def check(self, request: web.Request, *args, **kwargs):
+        user = request.get("hass_user")
+        if user is None or not user.is_admin:
+            return web.json_response({"error": ADMIN_ONLY}, status=HTTPStatus.FORBIDDEN)
+        return await handler(self, request, *args, **kwargs)
+
+    return check
 
 
 class _View(HomeAssistantView):
@@ -291,8 +318,7 @@ class CookView(_View):
             found = await self._existing_cook(cook)
             devices, renamed = self.gw.device_map(), _renamed(self.hass)
             names, now = self.gw.default_names(), datetime.now(timezone.utc).timestamp()
-            detail = await self._archive(lambda s: {**cook_summary(s, s.get_cook(found["id"]), devices, renamed,
-                                                                   names, now),
+            detail = await self._archive(lambda s: {**cook_summary(s, found, devices, renamed, names, now),
                                                     "events": s.events(found["id"])})
             return web.json_response(detail)
         return await self._run(run())
@@ -325,6 +351,7 @@ class CookView(_View):
             return _ok(cook=summary)
         return await self._run(run())
 
+    @_admin
     async def delete(self, request: web.Request, cook: str) -> web.Response:
         async def run():
             found = await self._existing_cook(cook)
@@ -335,6 +362,8 @@ class CookView(_View):
                 await self._archive(lambda s: s.delete_cook(found["id"]))
             except ValueError as exc:
                 raise PageError(str(exc), HTTPStatus.CONFLICT) from exc
+            # Save now: after a crash, the archive would otherwise take the cook back from the last save.
+            self.gw.domain.saver.flush()
             return _ok()
         return await self._run(run())
 
@@ -366,13 +395,7 @@ class CsvView(_View):
             found = await self._existing_cook(cook)
             device = self.gw.device_map().get((found.get("device") or "").upper())
             names = found.get("probe_names") or (device["names"] if device else self.gw.default_names())
-            rows = await self._archive(lambda s: s.samples(found["id"]))
-            buf = io.StringIO()
-            writer = csv.writer(buf)
-            writer.writerow(["time_utc", *(f"{name} (C)" for name in names), "rssi_dbm"])
-            for ts, probes, rssi in rows:
-                stamp = datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
-                writer.writerow([stamp, *("" if p is None else p for p in probes), "" if rssi is None else rssi])
+            text = await self._archive(lambda s: _csv(s.samples(found["id"]), names))
             local = datetime.fromtimestamp(found["started_at"], timezone.utc).astimezone(
                 _tz(self.hass)).strftime("%Y-%m-%d_%H%M")
             label = ("".join(ch if ch.isalnum() else "-" for ch in device["name"]).strip("-") + "-"
@@ -380,10 +403,21 @@ class CsvView(_View):
             filename = f"{label}cook-{found['id']}-{local}.csv"
             plain = filename.encode("ascii", "ignore").decode().lstrip("-")
             return web.Response(
-                text=buf.getvalue(), content_type="text/csv",
+                text=text, content_type="text/csv",
                 headers={"Content-Disposition":
                          f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(filename)}"})
         return await self._run(run())
+
+
+def _csv(rows, names: list[str]) -> str:
+    """As the Pi's CSV; built on the archive's thread, as a long cook has tens of thousands of rows."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["time_utc", *(f"{name} (C)" for name in names), "rssi_dbm"])
+    for ts, probes, rssi in rows:
+        stamp = datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
+        writer.writerow([stamp, *("" if p is None else p for p in probes), "" if rssi is None else rssi])
+    return buf.getvalue()
 
 
 def _tz(hass: HomeAssistant):
@@ -401,6 +435,7 @@ class SettingsView(_View):
             return web.json_response(self.gw.domain.settings.describe())
         return await self._run(run())
 
+    @_admin
     async def post(self, request: web.Request) -> web.Response:
         async def run():
             data = await _body(request)
@@ -427,6 +462,7 @@ class DeviceView(_View):
     url = API + "/devices/{device}"
     name = "api:bbq_thermometer:device"
 
+    @_admin
     async def post(self, request: web.Request, device: str) -> web.Response:
         async def run():
             thermometer = self.gw.thermometer(device)
@@ -439,7 +475,7 @@ class DeviceView(_View):
                 raise ValueError(f"name must be 1 to {NAME_MAX} characters")
             for other in self.gw.thermometers():
                 if other is not thermometer and other.device.name.casefold() == name.casefold():
-                    raise ValueError(f"another thermometer is already called {name}")
+                    raise ValueError(f'a thermometer called "{other.device.name}" already exists')
             thermometer.rename(name)
             return _ok()
         return await self._run(run())
@@ -588,6 +624,7 @@ class PresetsView(_View):
             return web.json_response({"presets": self.gw.domain.presets.list()})
         return await self._run(run())
 
+    @_admin
     async def post(self, request: web.Request) -> web.Response:
         async def run():
             data = await _body(request)
@@ -601,6 +638,7 @@ class PresetView(_View):
     url = API + "/presets/{preset}"
     name = "api:bbq_thermometer:preset"
 
+    @_admin
     async def post(self, request: web.Request, preset: str) -> web.Response:
         async def run():
             data = await _body(request)
@@ -613,6 +651,7 @@ class PresetView(_View):
             return _ok(preset=updated)
         return await self._run(run())
 
+    @_admin
     async def delete(self, request: web.Request, preset: str) -> web.Response:
         async def run():
             try:
@@ -628,6 +667,7 @@ class PresetDuplicateView(_View):
     url = API + "/presets/{preset}/duplicate"
     name = "api:bbq_thermometer:preset_duplicate"
 
+    @_admin
     async def post(self, request: web.Request, preset: str) -> web.Response:
         async def run():
             try:
@@ -653,13 +693,6 @@ class PiOnlyView(_View):
         return web.json_response({"error": message}, status=HTTPStatus.CONFLICT)
 
 
-def _refresh_all(gateway: PageGateway) -> None:
-    for thermometer in gateway.domain.thermometers.values():
-        thermometer.async_refresh()
-
-
-PageGateway.refresh_all = _refresh_all  # type: ignore[attr-defined]
-
 VIEWS = (StateView, CooksView, CookView, SamplesView, CsvView, SettingsView, DevicesView, DeviceView, ProbeView,
          ProbePresetView, AckView, SnoozeView, CookActionView, PresetsView, PresetView, PresetDuplicateView,
          PiOnlyView)
@@ -672,12 +705,20 @@ def _register_ws(hass: HomeAssistant, gateway: PageGateway) -> None:
     @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})
     @callback
     def subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        failed: list[bool] = []  # log a failure once, not every second
+
         @callback
         def send(_now: Any = None) -> None:
             try:
                 state = gateway.state()
             except PageError:
                 return  # no thermometer loaded right now; the page shows it as offline
+            except Exception:
+                if not failed:
+                    _LOGGER.exception("The BBQ page's live state failed")
+                    failed.append(True)
+                return
+            failed.clear()
             connection.send_message(websocket_api.event_message(msg["id"], state))
 
         connection.subscriptions[msg["id"]] = async_track_time_interval(
