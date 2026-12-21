@@ -11,7 +11,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 from .services import async_setup_services
-from .runtime import BBQThermometer, DomainData, async_get_domain_data, build_config
+from .runtime import BBQThermometer, DomainData, async_get_domain_data
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT, Platform.NUMBER,
                              Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
@@ -28,7 +28,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: BBQConfigEntry) -> bool:
     domain = await async_get_domain_data(hass, DATA)
-    thermometer = BBQThermometer(hass, entry, domain, entry.data[CONF_ADDRESS], build_config(hass, entry))
+    thermometer = BBQThermometer(hass, entry, domain, entry.data[CONF_ADDRESS], domain.cfg)
     entry.runtime_data = thermometer
     domain.thermometers[entry.entry_id] = thermometer
     domain.relabel()

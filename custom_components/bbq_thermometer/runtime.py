@@ -28,7 +28,9 @@ from .core.models import Notice
 from .archive import FILE_NAME as ARCHIVE_FILE
 from .archive import FLUSH_SECONDS as ARCHIVE_FLUSH_SECONDS
 from .archive import PURGE_SECONDS, RETENTION_DAYS, HistoryArchive
+from .core.settings import Settings
 from .memstore import Store
+from .phone import PhoneNotifier
 from .probes import ProbeSettings, event_type
 
 _LOGGER = logging.getLogger(__name__)
@@ -106,6 +108,9 @@ class DomainData:
     saver: SaveScheduler
     archive: HistoryArchive
     boot_id: str | None
+    # One config and one set of alert timings for every thermometer, as on the Pi.
+    cfg: Config
+    settings: Settings
     thermometers: dict[str, BBQThermometer] = field(default_factory=dict)
 
     @callback
@@ -153,12 +158,14 @@ async def async_get_domain_data(hass: HomeAssistant, key: Any) -> DomainData:
             await archive.async_close()
 
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop)
-        data = DomainData(ha_store=ha_store, store=store, saver=saver, archive=archive, boot_id=boot_id)
+        cfg = build_config(hass)
+        data = DomainData(ha_store=ha_store, store=store, saver=saver, archive=archive, boot_id=boot_id,
+                          cfg=cfg, settings=Settings(cfg, store))
         hass.data[key] = data
         return data
 
 
-def build_config(hass: HomeAssistant, entry: ConfigEntry) -> Config:
+def build_config(hass: HomeAssistant) -> Config:
     """The Pi's Config with Home Assistant's choices filled in."""
     cfg = Config()
     # Buttons and links in the Pi's notifications point at its web page, which
@@ -185,6 +192,7 @@ class BBQThermometer:
         self.domain = domain
         self._listeners: list[EventListener] = []
         self._unsubs: list[CALLBACK_TYPE] = []
+        self.phone = PhoneNotifier(hass, self)
         # The Bluetooth receiver (adapter or proxy) readings are taken from; see _on_advert.
         self._source: str | None = None
         self._source_seen = float("-inf")
@@ -208,6 +216,8 @@ class BBQThermometer:
             self.hass, self._on_advert, self.address))
         self._unsubs.append(async_track_time_interval(
             self.hass, self._on_tick, timedelta(seconds=TICK_SECONDS), name=f"{self.entry.title} tick"))
+        self.phone.async_start()
+        self._unsubs.append(self.phone.async_stop)
 
     @callback
     def async_stop(self) -> None:
@@ -261,12 +271,16 @@ class BBQThermometer:
     @callback
     def acknowledge(self, probe: int) -> bool:
         done = self.device.ack(probe)
+        if done:
+            self.phone.clear(f"target:{probe}")
         self.async_refresh()
         return done
 
     @callback
     def snooze(self, probe: int) -> bool:
         done = self.device.snooze(probe)
+        if done:
+            self.phone.clear(f"target:{probe}")
         self.async_refresh()
         return done
 
@@ -276,6 +290,7 @@ class BBQThermometer:
             kind, probe = event_type(notice)
             value = self.device.latest[probe - 1] if probe else None
             self._emit(AlertEvent(kind, probe, notice.title, notice.message, value, notice))
+            self.phone.send(notice)
 
     @callback
     def _emit(self, event: AlertEvent) -> None:
@@ -304,4 +319,7 @@ class BBQThermometer:
             name = self.entry.title
             self._emit(AlertEvent("cook_started", None, f"{name}: cook started", "", None)
                        if active else AlertEvent("cook_ended", None, f"{name}: cook ended", "", None))
+            if not active:
+                # The cook's alerts are over; "Lost contact" stays, it says why a cook ended by itself.
+                self.phone.clear_all_but("lost_contact")
         async_dispatcher_send(self.hass, self.signal)

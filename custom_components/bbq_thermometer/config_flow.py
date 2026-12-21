@@ -7,11 +7,24 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak, async_discovered_service_info
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
 from .const import DOMAIN, MODEL
 from .core.decoder import decode
+from .core.settings import SPEC
+from .phone import CONF_NOTIFY
+
+# Not a phone: Home Assistant's own notify services that take no actions.
+_NOT_PHONES = {"notify", "send_message", "persistent_notification"}
 
 NAME_MAX = 24  # as thermometer names on the Pi
 
@@ -27,6 +40,11 @@ def _clean_name(value: Any) -> str | None:
 
 class BBQThermometerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> BBQOptionsFlow:
+        return BBQOptionsFlow()
 
     def __init__(self) -> None:
         self._address: str | None = None
@@ -89,3 +107,48 @@ class BBQThermometerConfigFlow(ConfigFlow, domain=DOMAIN):
             }),
             errors=errors,
         )
+
+
+class BBQOptionsFlow(OptionsFlow):
+    """Phone notifications for this thermometer, and the alert timings (shared by all, as on the Pi)."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["notifications", "timings"])
+
+    async def async_step_notifications(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={**self.config_entry.options, CONF_NOTIFY: list(user_input.get(CONF_NOTIFY, []))})
+        current = list(self.config_entry.options.get(CONF_NOTIFY, []))
+        available = sorted(set(self.hass.services.async_services_for_domain("notify")) - _NOT_PHONES)
+        options = sorted(set(available) | set(current))  # keep a phone that is gone, so it can be removed
+        schema = vol.Schema({
+            # suggested, not default: a default would bring the phones back when the list is emptied.
+            vol.Optional(CONF_NOTIFY, description={"suggested_value": current}): SelectSelector(
+                SelectSelectorConfig(options=options, multiple=True, sort=True)),
+        })
+        return self.async_show_form(step_id="notifications", data_schema=schema)
+
+    async def async_step_timings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        from . import DATA  # noqa: PLC0415 - avoids an import cycle
+
+        domain = self.hass.data.get(DATA)
+        if domain is None:
+            return self.async_abort(reason="not_loaded")
+        settings = domain.settings
+        values = settings.values()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            changes = {name: user_input[name] for name in SPEC
+                       if name in user_input and user_input[name] != values[name]}
+            try:
+                settings.update(changes)
+            except ValueError:
+                errors["base"] = "invalid_setting"
+            else:
+                return self.async_create_entry(data=dict(self.config_entry.options))
+        fields = {}
+        for name, (_section, _attr, low, high, integer) in SPEC.items():
+            fields[vol.Required(name, default=values[name])] = NumberSelector(NumberSelectorConfig(
+                min=low, max=high, step=1 if integer else 0.5, mode=NumberSelectorMode.BOX))
+        return self.async_show_form(step_id="timings", data_schema=vol.Schema(fields), errors=errors)
