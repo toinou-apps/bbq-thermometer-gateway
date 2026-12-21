@@ -1,0 +1,237 @@
+"""One thermometer inside Home Assistant: Bluetooth in, the copied Device logic, entities out."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.components import bluetooth
+from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, UnitOfTemperature
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.storage import Store as HAStore
+
+from .const import SOURCE_SWITCH_SECONDS, STORAGE_KEY, STORAGE_VERSION, TICK_SECONDS, signal_update
+from .core.config import Config
+from .core.cook import read_boot_id
+from .core.decoder import decode
+from .core.device import Device
+from .core.models import Notice
+from .core.store import Store
+
+_LOGGER = logging.getLogger(__name__)
+
+def _monotonic() -> float:
+    return time.monotonic()  # looked up on each call, so tests can freeze time
+
+
+def _wall() -> float:
+    return time.time()
+
+
+NoticeListener = Callable[[list[Notice]], None]
+
+
+class SaveScheduler:
+    """Saves the shared document at most `delay` seconds after a change.
+
+    HA's async_delay_save pushes a pending write back on every new call, and
+    a reading arrives every few seconds during a cook: the file would only be
+    written once the thermometer went quiet. Here an earlier deadline always
+    wins and a later one never postpones a pending save.
+    """
+
+    def __init__(self, hass: HomeAssistant, ha_store: HAStore, store_ref: Callable[[], Store]) -> None:
+        self.hass = hass
+        self.ha_store = ha_store
+        self._store_ref = store_ref
+        self._cancel: CALLBACK_TYPE | None = None
+        self._due: float | None = None
+
+    @callback
+    def schedule(self, delay: float) -> None:
+        due = self.hass.loop.time() + delay
+        if self._cancel is not None and self._due is not None and self._due <= due:
+            return
+        if self._cancel is not None:
+            self._cancel()
+        self._due = due
+        self._cancel = async_call_later(self.hass, delay, self._fire)
+
+    @callback
+    def _fire(self, _now: Any = None) -> None:
+        self._cancel = None
+        self._due = None
+        # Serialised straight away in the event loop, so no copy is needed.
+        self.ha_store.async_delay_save(self._store_ref().document, 0)
+
+    @callback
+    def flush(self) -> None:
+        """Write now (or at Home Assistant's final write, when it is stopping)."""
+        if self._cancel is not None:
+            self._cancel()
+        self._fire()
+
+
+@dataclass
+class DomainData:
+    """Shared by every thermometer: the storage document and its save."""
+
+    ha_store: HAStore
+    store: Store
+    saver: SaveScheduler
+    boot_id: str | None
+    thermometers: dict[str, BBQThermometer] = field(default_factory=dict)
+
+    @callback
+    def relabel(self) -> None:
+        """Alert titles name the thermometer only when there are several (as on the Pi)."""
+        multi = len(self.thermometers) > 1
+        for thermometer in self.thermometers.values():
+            thermometer.device.alerts.label = thermometer.device.name if multi else ""
+
+
+_LOAD_LOCK = f"{STORAGE_KEY}_load_lock"
+
+
+async def async_get_domain_data(hass: HomeAssistant, key: Any) -> DomainData:
+    """Load the shared storage once, however many entries set up at the same time."""
+    data = hass.data.get(key)
+    if isinstance(data, DomainData):
+        return data
+    lock: asyncio.Lock = hass.data.setdefault(_LOAD_LOCK, asyncio.Lock())
+    async with lock:
+        data = hass.data.get(key)
+        if isinstance(data, DomainData):
+            return data
+        ha_store: HAStore = HAStore(hass, STORAGE_VERSION, STORAGE_KEY)
+        saved = await ha_store.async_load()
+        boot_id = await hass.async_add_executor_job(read_boot_id)
+
+        saver = SaveScheduler(hass, ha_store, lambda: store)
+        store = Store(saved, saver.schedule)
+
+        @callback
+        def on_stop(_event: Any) -> None:
+            saver.flush()
+
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop)
+        data = DomainData(ha_store=ha_store, store=store, saver=saver, boot_id=boot_id)
+        hass.data[key] = data
+        return data
+
+
+def build_config(hass: HomeAssistant, entry: ConfigEntry) -> Config:
+    """The Pi's Config with Home Assistant's choices filled in."""
+    cfg = Config()
+    # Buttons and links in the Pi's notifications point at its web page, which
+    # does not exist here: notifications get their buttons from notify.py.
+    cfg.web.public_url = ""
+    # Only for notification text; entities are always in °C and HA converts them.
+    cfg.alerts.units = _units(hass)
+    return cfg
+
+
+def _units(hass: HomeAssistant) -> str:
+    return "F" if hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT else "C"
+
+
+class BBQThermometer:
+    """Feeds one thermometer's adverts to its Device and ticks it every second."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, domain: DomainData, address: str,
+                 cfg: Config) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.address = address.upper()
+        self.cfg = cfg
+        self.domain = domain
+        self._listeners: list[NoticeListener] = []
+        self._unsubs: list[CALLBACK_TYPE] = []
+        # The Bluetooth receiver (adapter or proxy) readings are taken from; see _on_advert.
+        self._source: str | None = None
+        self._source_seen = float("-inf")
+        self.device = Device(
+            cfg, domain.store, name=entry.title, address=self.address, multi=False, legacy=False,
+            clock=_monotonic, wall=_wall, notify=self._on_notices,
+            cook_changed=self._on_cook_changed, boot_id=domain.boot_id,
+        )
+
+    @property
+    def signal(self) -> str:
+        return signal_update(self.entry.entry_id)
+
+    @callback
+    def async_start(self) -> None:
+        # Not async_register_callback: that skips adverts identical to the last
+        # one, and a steady temperature would then look like a lost thermometer.
+        self._unsubs.append(bluetooth.async_register_advertisement_callback(
+            self.hass, self._on_advert, self.address))
+        self._unsubs.append(async_track_time_interval(
+            self.hass, self._on_tick, timedelta(seconds=TICK_SECONDS), name=f"{self.entry.title} tick"))
+
+    @callback
+    def async_stop(self) -> None:
+        while self._unsubs:
+            self._unsubs.pop()()
+        self.device.save_runtime()
+
+    @callback
+    def add_notice_listener(self, listener: NoticeListener) -> CALLBACK_TYPE:
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    @callback
+    def _on_advert(self, info: BluetoothServiceInfoBleak) -> None:
+        frame = decode(info.manufacturer_data)
+        if frame is None:
+            return
+        # This callback fires once per receiver that hears a packet. Stay with
+        # one receiver while it keeps hearing the thermometer, so the signal
+        # strength doesn't flap and a late copy can't replace a newer reading.
+        now = _monotonic()
+        if info.source != self._source and now - self._source_seen < SOURCE_SWITCH_SECONDS:
+            return
+        self._source = info.source
+        self._source_seen = now
+        try:
+            self.device.on_frame(frame, info.rssi)
+        except Exception:
+            _LOGGER.exception("%s: failed to handle a reading", self.entry.title)
+
+    @callback
+    def _on_tick(self, _now: Any = None) -> None:
+        self.cfg.alerts.units = _units(self.hass)
+        try:
+            self.device.tick()
+        except Exception:
+            _LOGGER.exception("%s: tick failed", self.entry.title)
+        async_dispatcher_send(self.hass, self.signal)
+
+    @callback
+    def _on_notices(self, notices: list[Notice]) -> None:
+        for notice in notices:
+            _LOGGER.debug("%s: alert %s: %s", self.entry.title, notice.key, notice.title)
+        for listener in list(self._listeners):
+            try:
+                listener(notices)
+            except Exception:
+                _LOGGER.exception("%s: alert listener failed", self.entry.title)
+
+    @callback
+    def _on_cook_changed(self) -> None:
+        async_dispatcher_send(self.hass, self.signal)

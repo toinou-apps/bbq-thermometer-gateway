@@ -1,0 +1,20 @@
+{
+  "domain": "bbq_thermometer",
+  "name": "BBQ Thermometer (Inkbird IBT-4XS)",
+  "bluetooth": [
+    {
+      "connectable": false,
+      "manufacturer_data_start": [0, 0],
+      "manufacturer_id": 0
+    }
+  ],
+  "codeowners": ["@antoine-debroye"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/HOME-ASSISTANT.md",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/toinou-apps/bbq-thermometer-gateway/issues",
+  "requirements": [],
+  "version": "0.2.3"
+}
