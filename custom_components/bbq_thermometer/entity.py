@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from typing import NoReturn
+
 from homeassistant.core import callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN, MANUFACTURER, MODEL
+from .probes import ProbeSettingError
 from .runtime import BBQThermometer
 
 
@@ -46,4 +50,16 @@ class BBQEntity(Entity):
 
     @callback
     def _handle_tick(self) -> None:
+        # Writing an unchanged state still fires state_reported and updates the
+        # recorder, so only write when something shown has changed.
+        shown = (self.available, self.state, self.extra_state_attributes)
+        if shown == getattr(self, "_last_shown", None):
+            return
+        self._last_shown = shown
         self.async_write_ha_state()
+
+
+def raise_setting_error(err: ProbeSettingError) -> NoReturn:
+    """A probe setting Home Assistant can't apply, shown to the user in their language."""
+    raise ServiceValidationError(translation_domain=DOMAIN, translation_key=err.translation_key,
+                                 translation_placeholders=err.placeholders) from err

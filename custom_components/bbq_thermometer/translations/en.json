@@ -31,6 +31,32 @@
     "binary_sensor": {
       "connected": {
         "name": "Connected"
+      },
+      "target_reached": {
+        "name": "Probe {probe} target reached",
+        "state_attributes": {
+          "acknowledged": {
+            "name": "Acknowledged"
+          },
+          "reminders_sent": {
+            "name": "Reminders sent"
+          }
+        }
+      },
+      "out_of_range": {
+        "name": "Probe {probe} out of range",
+        "state_attributes": {
+          "side": {
+            "name": "Side",
+            "state": {
+              "low": "Too low",
+              "high": "Too high"
+            }
+          }
+        }
+      },
+      "dropping": {
+        "name": "Probe {probe} dropping"
       }
     },
     "sensor": {
@@ -39,6 +65,160 @@
       },
       "signal_strength": {
         "name": "Signal strength"
+      }
+    },
+    "button": {
+      "acknowledge": {
+        "name": "Probe {probe} acknowledge"
+      },
+      "snooze": {
+        "name": "Probe {probe} snooze"
+      }
+    },
+    "event": {
+      "probe_alert": {
+        "name": "Probe {probe} alert",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "target_reached": "Target reached",
+              "target_reminder": "Target reminder",
+              "heads_up": "Nearly ready",
+              "out_of_range": "Out of range",
+              "back_in_range": "Back in range",
+              "dropping": "Dropping"
+            }
+          }
+        }
+      },
+      "thermometer_alert": {
+        "name": "Thermometer alert",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "lost_contact": "Lost contact",
+              "contact_restored": "Contact restored",
+              "cook_started": "Cook started",
+              "cook_ended": "Cook ended"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "probe_target": {
+        "name": "Probe {probe} target"
+      },
+      "probe_low": {
+        "name": "Probe {probe} range minimum"
+      },
+      "probe_high": {
+        "name": "Probe {probe} range maximum"
+      }
+    },
+    "select": {
+      "probe_mode": {
+        "name": "Probe {probe} mode",
+        "state": {
+          "off": "Off",
+          "target": "Target (meat)",
+          "range": "Range (grill)"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_mode": {
+      "message": "The mode must be off, target or range."
+    },
+    "target_missing": {
+      "message": "Set probe {probe}'s target temperature first."
+    },
+    "range_missing": {
+      "message": "Set probe {probe}'s range minimum, maximum or both first."
+    },
+    "range_order": {
+      "message": "The range minimum must be below the maximum."
+    },
+    "temperature_out_of_bounds": {
+      "message": "Temperatures must be between {min} and {max} °C."
+    },
+    "invalid_setting": {
+      "message": "This probe setting can't be used: {error}"
+    },
+    "unknown_device": {
+      "message": "That device is not a BBQ thermometer."
+    },
+    "not_loaded": {
+      "message": "That BBQ thermometer is not loaded."
+    }
+  },
+  "services": {
+    "set_probe": {
+      "name": "Set probe",
+      "description": "Set a probe's alert mode and temperatures in one go. Temperatures are in °C. A temperature left out keeps its value.",
+      "fields": {
+        "device_id": {
+          "name": "Thermometer",
+          "description": "The BBQ thermometer."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "Probe number, 1 to 4."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "off, target (meat) or range (grill)."
+        },
+        "target": {
+          "name": "Target",
+          "description": "Alert when the probe reaches this (°C)."
+        },
+        "low": {
+          "name": "Range minimum",
+          "description": "Alert when the probe stays below this (°C)."
+        },
+        "high": {
+          "name": "Range maximum",
+          "description": "Alert when the probe stays above this (°C)."
+        }
+      }
+    },
+    "acknowledge": {
+      "name": "Acknowledge",
+      "description": "Stop the repeating target-reached alert of a probe.",
+      "fields": {
+        "device_id": {
+          "name": "Thermometer",
+          "description": "The BBQ thermometer."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "Probe number, 1 to 4."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Snooze",
+      "description": "Pause a probe's target-reached alert for the snooze time, then remind again.",
+      "fields": {
+        "device_id": {
+          "name": "Thermometer",
+          "description": "The BBQ thermometer."
+        },
+        "probe": {
+          "name": "Probe",
+          "description": "Probe number, 1 to 4."
+        }
+      }
+    }
+  },
+  "selector": {
+    "probe_mode": {
+      "options": {
+        "off": "Off",
+        "target": "Target (meat)",
+        "range": "Range (grill)"
       }
     }
   }
