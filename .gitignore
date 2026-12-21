@@ -11,3 +11,4 @@ __pycache__/
 build/
 .venv/
 .pytest_cache/
+.venv-ha/

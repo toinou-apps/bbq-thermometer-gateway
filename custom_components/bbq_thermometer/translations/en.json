@@ -1,0 +1,45 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a BBQ thermometer",
+        "description": "Pick an Inkbird IBT-4XS heard nearby. Switch it on first if it is not listed.",
+        "data": {
+          "address": "Thermometer",
+          "name": "Name"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Add this BBQ thermometer?",
+        "description": "An Inkbird IBT-4XS was found ({address}). Give it a name, for example Smoker or Kettle.",
+        "data": {
+          "name": "Name"
+        }
+      }
+    },
+    "error": {
+      "invalid_name": "The name must be 1 to 24 characters."
+    },
+    "abort": {
+      "already_configured": "This thermometer is already added.",
+      "no_devices_found": "No Inkbird IBT-4XS heard nearby. Switch it on, keep it within Bluetooth range and try again.",
+      "not_supported": "This Bluetooth device is not an Inkbird IBT-4XS."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "sensor": {
+      "probe_temperature": {
+        "name": "Probe {probe} temperature"
+      },
+      "signal_strength": {
+        "name": "Signal strength"
+      }
+    }
+  }
+}
