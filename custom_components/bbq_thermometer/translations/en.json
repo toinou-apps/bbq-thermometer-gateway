@@ -65,6 +65,18 @@
       },
       "signal_strength": {
         "name": "Signal strength"
+      },
+      "ready_at": {
+        "name": "Probe {probe} ready at"
+      },
+      "time_to_go": {
+        "name": "Probe {probe} time to go"
+      },
+      "rise_rate": {
+        "name": "Probe {probe} rise rate"
+      },
+      "cook_started": {
+        "name": "Cook started"
       }
     },
     "button": {
@@ -73,6 +85,9 @@
       },
       "snooze": {
         "name": "Probe {probe} snooze"
+      },
+      "resume_cook": {
+        "name": "Resume last cook"
       }
     },
     "event": {
@@ -125,6 +140,16 @@
           "range": "Range (grill)"
         }
       }
+    },
+    "switch": {
+      "cook": {
+        "name": "Cook",
+        "state_attributes": {
+          "auto_start_blocked": {
+            "name": "Auto start blocked"
+          }
+        }
+      }
     }
   },
   "exceptions": {
@@ -151,6 +176,9 @@
     },
     "not_loaded": {
       "message": "That BBQ thermometer is not loaded."
+    },
+    "nothing_to_resume": {
+      "message": "There is no recent cook to go back to."
     }
   },
   "services": {

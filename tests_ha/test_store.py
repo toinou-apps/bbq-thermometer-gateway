@@ -11,8 +11,8 @@ import json
 import pytest
 
 from bbq.store import Store as PiStore
-from custom_components.bbq_thermometer.core import store as json_store
-from custom_components.bbq_thermometer.core.store import (
+from custom_components.bbq_thermometer import memstore as json_store
+from custom_components.bbq_thermometer.memstore import (
     CHANGE_SAVE_DELAY,
     MAX_ENDED_COOKS,
     SAMPLE_KEEP_SECONDS,
