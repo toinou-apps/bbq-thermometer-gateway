@@ -95,7 +95,21 @@ class ProbeSettings:
             raise ProbeSettingError("range_missing", probe=probe)
         self._apply(probe, mode, values)
 
-    def _apply(self, probe: int, mode: str, values: dict[str, float | None]) -> None:
+    def apply_preset(self, probe: int, preset: dict[str, Any]) -> None:
+        """A preset's mode and values, as the Pi's apply_preset does (renaming is the caller's)."""
+        mode = preset["mode"]
+        values = dict(self.values[_index(probe)])
+        if mode == "target":
+            values["target"] = preset["target"]
+        elif mode == "range":
+            values["low"], values["high"] = preset["low"], preset["high"]
+        self._apply(probe, mode, values, preset_id=preset["id"])
+
+    def preset_id(self, probe: int) -> str | None:
+        return self.device.alerts.probes[_index(probe)].preset_id
+
+    def _apply(self, probe: int, mode: str, values: dict[str, float | None], *,
+               preset_id: str | None = None) -> None:
         # Refused in every mode, like the number entities: a crossed range kept
         # for later would only fail when range mode is picked.
         if _crossed(values):
@@ -104,7 +118,14 @@ class ProbeSettings:
             validate(mode, values["target"], values["low"], values["high"])
         except ValueError as exc:
             raise ProbeSettingError("invalid_setting", error=exc) from exc
-        self.device.set_probe_alert(probe, mode, values["target"], values["low"], values["high"])
+        state = self.device.alerts.probes[_index(probe)]
+        engine = (mode, values["target"] if mode == "target" else None,
+                  values["low"] if mode == "range" else None, values["high"] if mode == "range" else None)
+        # Setting what is already set changes nothing, as on the Pi page (which only
+        # sends changed values): the alert stays acknowledged and the preset stays shown.
+        if preset_id is not None or (state.mode, state.target, state.low, state.high) != engine:
+            self.device.set_probe_alert(probe, mode, values["target"], values["low"], values["high"],
+                                        preset_id=preset_id)
         self.values[_index(probe)] = values
         self._save()
 

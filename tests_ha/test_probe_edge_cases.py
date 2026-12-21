@@ -302,7 +302,8 @@ def test_every_exception_translation_exists() -> None:
     source = "\n".join(p.read_text() for p in PACKAGE.glob("*.py"))
     used = {key: set(re.findall(r"(\w+)=", rest)) for key, rest in
             re.findall(r'ProbeSettingError\("(\w+)"((?:, \w+=[^,)]+)*)\)', source)}
-    used |= {key: set() for key in re.findall(r'translation_key="(\w+)"', source)}
+    for key, rest in re.findall(r'translation_key="(\w+)"(,\s*translation_placeholders=\{[^}]*\})?', source):
+        used[key] = used.get(key, set()) | set(re.findall(r'"(\w+)":', rest))
     assert {"target_missing", "range_missing", "range_order", "temperature_out_of_bounds",
             "invalid_setting", "unknown_device", "not_loaded"} <= set(used)
     for key, placeholders in used.items():
@@ -312,7 +313,8 @@ def test_every_exception_translation_exists() -> None:
 
 def test_services_yaml_matches_schemas_and_translations() -> None:
     described = yaml.safe_load((PACKAGE / "services.yaml").read_text())
-    schemas = {"set_probe": services_module.SET_PROBE, "acknowledge": None, "snooze": None}
+    schemas = {"set_probe": services_module.SET_PROBE, "apply_preset": services_module.APPLY_PRESET,
+               "acknowledge": None, "snooze": None}
     for service, schema in schemas.items():
         keys = {str(k) for k in (schema.schema if schema else services_module.BASE)}
         assert set(described[service]["fields"]) == keys, service
