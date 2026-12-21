@@ -254,12 +254,14 @@ def run_update(tmp_path, tag="v9.9.9", install_ok=True, api_fails=False):
         tar.add(src, arcname=src.name)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    # Built outside the f-string below: Python 3.11 allows no backslash inside an f-string expression.
+    api_reply = "exit 22" if api_fails else "echo '{\"tag_name\": \"%s\"}'" % tag
     (bin_dir / "curl").write_text(f"""#!/usr/bin/env bash
 out=""; url=""
 while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift 2;; -H|--retry|--max-time) shift 2;; -*) shift;; *) url="$1"; shift;; esac; done
 echo "$url" >> {tmp_path}/urls
 case "$url" in
-  *api.github.com*) {"exit 22" if api_fails else f"echo '{{\"tag_name\": \"{tag}\"}}'"};;
+  *api.github.com*) {api_reply};;
   *archive/refs/tags/*) cp {tarball} "$out";;
   *) exit 22;;
 esac
