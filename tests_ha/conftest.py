@@ -39,6 +39,13 @@ def auto_enable(enable_custom_integrations, enable_bluetooth):
     yield
 
 
+@pytest.fixture(autouse=True)
+def archive_in_tmp(tmp_path, monkeypatch):
+    """Each test gets its own history database (not the shared testing config folder)."""
+    from custom_components.bbq_thermometer import runtime  # noqa: PLC0415
+    monkeypatch.setattr(runtime, "ARCHIVE_FILE", str(tmp_path / "bbq_thermometer.db"))
+
+
 def inject_from(hass: HomeAssistant, source: str, probes: tuple, address: str = ADDRESS, rssi: int = -60) -> None:
     """Send one advert as heard by a given receiver (adapter or proxy)."""
     adv = generate_advertisement_data(manufacturer_data=encode(probes, mac=address), rssi=rssi)

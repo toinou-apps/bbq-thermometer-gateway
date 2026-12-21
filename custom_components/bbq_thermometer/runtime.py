@@ -25,7 +25,10 @@ from .core.cook import read_boot_id
 from .core.decoder import decode
 from .core.device import Device
 from .core.models import Notice
-from .core.store import Store
+from .archive import FILE_NAME as ARCHIVE_FILE
+from .archive import FLUSH_SECONDS as ARCHIVE_FLUSH_SECONDS
+from .archive import PURGE_SECONDS, RETENTION_DAYS, HistoryArchive
+from .memstore import Store
 from .probes import ProbeSettings, event_type
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,6 +104,7 @@ class DomainData:
     ha_store: HAStore
     store: Store
     saver: SaveScheduler
+    archive: HistoryArchive
     boot_id: str | None
     thermometers: dict[str, BBQThermometer] = field(default_factory=dict)
 
@@ -129,15 +133,27 @@ async def async_get_domain_data(hass: HomeAssistant, key: Any) -> DomainData:
         saved = await ha_store.async_load()
         boot_id = await hass.async_add_executor_job(read_boot_id)
 
+        archive = HistoryArchive(hass.config.path(ARCHIVE_FILE))
+        highest = await archive.async_open()
         saver = SaveScheduler(hass, ha_store, lambda: store)
-        store = Store(saved, saver.schedule)
+        store = Store(saved, saver.schedule, archive.record, min_next_id=highest + 1)
+        unsubs = [
+            async_track_time_interval(hass, lambda _now: archive.flush(),
+                                      timedelta(seconds=ARCHIVE_FLUSH_SECONDS), name="bbq_thermometer archive flush"),
+            async_track_time_interval(hass, lambda _now: archive.purge(time.time() - RETENTION_DAYS * 86400),
+                                      timedelta(seconds=PURGE_SECONDS), name="bbq_thermometer archive purge"),
+        ]
+        archive.reconcile(store.data())
+        archive.purge(time.time() - RETENTION_DAYS * 86400)
 
-        @callback
-        def on_stop(_event: Any) -> None:
+        async def on_stop(_event: Any) -> None:
+            while unsubs:
+                unsubs.pop()()
             saver.flush()
+            await archive.async_close()
 
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop)
-        data = DomainData(ha_store=ha_store, store=store, saver=saver, boot_id=boot_id)
+        data = DomainData(ha_store=ha_store, store=store, saver=saver, archive=archive, boot_id=boot_id)
         hass.data[key] = data
         return data
 

@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "custom_components" / "bbq_thermometer" / "core"
-COPIED = ["alerts", "config", "cook", "decoder", "device", "models", "presets", "trend", "units"]
+COPIED = ["alerts", "config", "cook", "decoder", "device", "models", "presets", "settings", "store", "trend", "units"]
 
 
 @pytest.mark.parametrize("name", COPIED)
@@ -20,7 +20,7 @@ def test_module_is_an_exact_copy(name: str) -> None:
 
 
 def test_only_expected_files_in_core() -> None:
-    extra = {p.stem for p in CORE.glob("*.py")} - set(COPIED) - {"__init__", "store"}
+    extra = {p.stem for p in CORE.glob("*.py")} - set(COPIED) - {"__init__"}
     assert not extra, f"unexpected modules in core/: {sorted(extra)}; add them to COPIED or to this test"
 
 

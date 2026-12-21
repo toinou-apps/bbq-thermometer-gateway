@@ -14,7 +14,7 @@ from .services import async_setup_services
 from .runtime import BBQThermometer, DomainData, async_get_domain_data, build_config
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.EVENT, Platform.NUMBER,
-                             Platform.SELECT, Platform.SENSOR]
+                             Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 DATA: HassKey[DomainData] = HassKey(DOMAIN)
 
