@@ -11,6 +11,9 @@ MODEL = "IBT-4XS"
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
 
+# Fired on the event bus for every alert, for YAML automations.
+EVENT_ALERT = f"{DOMAIN}_alert"
+
 # How often the cook, alert and trend logic runs (as the Pi's tick loop).
 TICK_SECONDS = 1.0
 

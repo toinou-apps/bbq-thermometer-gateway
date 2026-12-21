@@ -19,13 +19,14 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store as HAStore
 
-from .const import SOURCE_SWITCH_SECONDS, STORAGE_KEY, STORAGE_VERSION, TICK_SECONDS, signal_update
+from .const import EVENT_ALERT, SOURCE_SWITCH_SECONDS, STORAGE_KEY, STORAGE_VERSION, TICK_SECONDS, signal_update
 from .core.config import Config
 from .core.cook import read_boot_id
 from .core.decoder import decode
 from .core.device import Device
 from .core.models import Notice
 from .core.store import Store
+from .probes import ProbeSettings, event_type
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,7 +38,19 @@ def _wall() -> float:
     return time.time()
 
 
-NoticeListener = Callable[[list[Notice]], None]
+@dataclass(frozen=True)
+class AlertEvent:
+    """One alert, as Home Assistant sees it (event entities, the bus event, notifications)."""
+
+    type: str
+    probe: int | None
+    title: str
+    message: str
+    value: float | None = None
+    notice: Notice | None = None
+
+
+EventListener = Callable[[AlertEvent], None]
 
 
 class SaveScheduler:
@@ -154,7 +167,7 @@ class BBQThermometer:
         self.address = address.upper()
         self.cfg = cfg
         self.domain = domain
-        self._listeners: list[NoticeListener] = []
+        self._listeners: list[EventListener] = []
         self._unsubs: list[CALLBACK_TYPE] = []
         # The Bluetooth receiver (adapter or proxy) readings are taken from; see _on_advert.
         self._source: str | None = None
@@ -164,6 +177,8 @@ class BBQThermometer:
             clock=_monotonic, wall=_wall, notify=self._on_notices,
             cook_changed=self._on_cook_changed, boot_id=domain.boot_id,
         )
+        self.probe_settings = ProbeSettings(self.device)
+        self._cook_active = self.device.tracker.active
 
     @property
     def signal(self) -> str:
@@ -185,7 +200,7 @@ class BBQThermometer:
         self.device.save_runtime()
 
     @callback
-    def add_notice_listener(self, listener: NoticeListener) -> CALLBACK_TYPE:
+    def add_event_listener(self, listener: EventListener) -> CALLBACK_TYPE:
         self._listeners.append(listener)
 
         @callback
@@ -223,15 +238,54 @@ class BBQThermometer:
         async_dispatcher_send(self.hass, self.signal)
 
     @callback
+    def async_refresh(self) -> None:
+        """Refresh the entities now (after a change made from Home Assistant)."""
+        async_dispatcher_send(self.hass, self.signal)
+
+    @callback
+    def acknowledge(self, probe: int) -> bool:
+        done = self.device.ack(probe)
+        self.async_refresh()
+        return done
+
+    @callback
+    def snooze(self, probe: int) -> bool:
+        done = self.device.snooze(probe)
+        self.async_refresh()
+        return done
+
+    @callback
     def _on_notices(self, notices: list[Notice]) -> None:
         for notice in notices:
-            _LOGGER.debug("%s: alert %s: %s", self.entry.title, notice.key, notice.title)
+            kind, probe = event_type(notice)
+            value = self.device.latest[probe - 1] if probe else None
+            self._emit(AlertEvent(kind, probe, notice.title, notice.message, value, notice))
+
+    @callback
+    def _emit(self, event: AlertEvent) -> None:
+        _LOGGER.debug("%s: %s %s", self.entry.title, event.type, event.title)
+        self.hass.bus.async_fire(EVENT_ALERT, {
+            "entry_id": self.entry.entry_id,
+            "thermometer": self.entry.title,
+            "address": self.address,
+            "type": event.type,
+            "probe": event.probe,
+            "temperature": event.value,
+            "title": event.title,
+            "message": event.message,
+        })
         for listener in list(self._listeners):
             try:
-                listener(notices)
+                listener(event)
             except Exception:
                 _LOGGER.exception("%s: alert listener failed", self.entry.title)
 
     @callback
     def _on_cook_changed(self) -> None:
+        active = self.device.tracker.active
+        if active != self._cook_active:
+            self._cook_active = active
+            name = self.entry.title
+            self._emit(AlertEvent("cook_started", None, f"{name}: cook started", "", None)
+                       if active else AlertEvent("cook_ended", None, f"{name}: cook ended", "", None))
         async_dispatcher_send(self.hass, self.signal)
