@@ -19,7 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store as HAStore
 
-from .const import EVENT_ALERT, SOURCE_SWITCH_SECONDS, STORAGE_KEY, STORAGE_VERSION, TICK_SECONDS, signal_update
+from .const import DOMAIN, EVENT_ALERT, SOURCE_SWITCH_SECONDS, STORAGE_KEY, STORAGE_VERSION, TICK_SECONDS, signal_update
 from .core.config import Config
 from .core.cook import read_boot_id
 from .core.decoder import decode
@@ -277,6 +277,20 @@ class BBQThermometer:
             self.phone.clear(f"target:{probe}")
         self.async_refresh()
         return done
+
+    @callback
+    def rename(self, name: str) -> None:
+        """A new name from the page: the config entry's title and the device's, as renaming in HA does."""
+        from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+        self.device.name = name
+        self.hass.config_entries.async_update_entry(self.entry, title=name)
+        registry = dr.async_get(self.hass)
+        found = registry.async_get_device_by_identifier((DOMAIN, self.address), self.entry.entry_id)
+        if found is not None:
+            registry.async_update_device(found.id, name=name)
+        self.domain.relabel()
+        self.async_refresh()
 
     @callback
     def apply_preset(self, probe: int, preset_id: str, rename: bool = True) -> None:

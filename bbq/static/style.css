@@ -1113,11 +1113,11 @@ html.is-fullscreen .toast { bottom: calc(1.5rem + env(safe-area-inset-bottom)); 
 .set-probe-sum { font-size: 0.88rem; color: var(--ink-2); }
 
 .set-fields { margin-top: 0.25rem; }
-.set-group { border: 0; margin: 0; padding: 1.125rem 0 0; min-width: 0; }
-.set-group legend { float: left; width: 100%; padding: 0; font-size: 0.95rem; font-weight: 700; }
-.set-group legend + * { clear: both; }
+.set-fieldset { border: 0; margin: 0; padding: 1.125rem 0 0; min-width: 0; }
+.set-fieldset legend { float: left; width: 100%; padding: 0; font-size: 0.95rem; font-weight: 700; }
+.set-fieldset legend + * { clear: both; }
 .set-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem 1rem; align-items: start; padding: 0.875rem 0; border-top: 1px solid var(--line); }
-.set-group legend + .set-field { border-top: 0; }
+.set-fieldset legend + .set-field { border-top: 0; }
 .set-field-text label { font-weight: 650; }
 .set-field-text .help { margin-top: 2px; max-width: 52ch; }
 .stepper { display: flex; align-items: center; gap: 0.375rem; }

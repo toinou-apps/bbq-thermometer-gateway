@@ -164,7 +164,7 @@ class HistoryArchive:
                     cook_id, fields = args
                     store.update_cook(cook_id, **fields)
                 elif name in ("add_sample", "add_event", "end_cook", "reopen_cook", "merge_cook",
-                              "forget_device"):
+                              "forget_device", "delete_cook"):
                     getattr(store, name)(*args)
                 else:
                     _LOGGER.warning("history archive: unknown change %s", name)

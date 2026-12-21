@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" data-view="cook">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171b20" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="BBQ">
+  <meta name="format-detection" content="telephone=no">
+  <title>BBQ</title>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <!-- ?v=N: bump when these files change, so a phone never mixes a cached script with a newer page. -->
+  <link rel="stylesheet" href="/static/style.css?v=6">
+</head>
+<body data-view="cook">
+  <!-- Icon sprite: drawn for this page, no external files. Stroke icons take their colour from the text. -->
+  <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-flame" viewBox="0 0 24 24">
+      <path class="flame-outer" d="M12.6 1.6c.5 3.3-1 5.300-2.700 7.300C8.200 10.800 6.500 12.800 6.500 15.600 6.500 18.900 9 21.300 12 21.300s5.500-2.400 5.500-5.700c0-2.300-1-4.100-2.300-5.700-.2 1.400-.8 2.300-1.800 2.900.5-4 -.200-7.800-.800-11.200z"/>
+      <path class="flame-inner" d="M12 21.300c-1.700 0-3-1.300-3-3.100 0-1.500.900-2.600 1.800-3.600.600-.700 1.100-1.400 1.200-2.400 1.600 1.300 3 3.400 3 5.800 0 1.900-1.300 3.300-3 3.300z"/>
+    </symbol>
+    <symbol id="i-grill" viewBox="0 0 24 24">
+      <path d="M3.500 10.500h17"/><path d="M5 10.500a7 7 0 0 0 14 0"/><path d="M9 17l-2 4.500"/><path d="M15 17l2 4.500"/>
+      <path d="M8.500 3c-.800 1 .800 2 0 3.500"/><path d="M12 2.500c-.800 1 .800 2.200 0 4"/><path d="M15.500 3c-.800 1 .800 2 0 3.500"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.200 2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/>
+      <path d="M19 12h2.500M12 19v2.500M5 12H2.500M12 5V2.500M16.950 16.950l1.770 1.770M7.050 16.950l-1.770 1.770M7.050 7.050 5.280 5.280M16.950 7.050l1.770-1.770"/>
+    </symbol>
+    <symbol id="i-thermometer" viewBox="0 0 24 24"><path d="M14 14.760V3.500a2.500 2.500 0 0 0-5 0v11.260a4.500 4.500 0 1 0 5 0z"/><path d="M11.500 8v8"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><path d="M7.800 12.400l2.900 2.900 5.500-5.800"/></symbol>
+    <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><path d="M12 7v6"/><path d="M12 16.800v.200"/></symbol>
+    <symbol id="i-pause-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><path d="M10 9v6M14 9v6"/></symbol>
+    <symbol id="i-offline" viewBox="0 0 24 24">
+      <path d="M3 3l18 18"/><path d="M8.500 16.500a5 5 0 0 1 7 0"/><path d="M5 13a10 10 0 0 1 4.200-2.500"/><path d="M19 13a10 10 0 0 0-5-2.800"/>
+      <path d="M2 9.500a15 15 0 0 1 4-2.700"/><path d="M22 9.500a15 15 0 0 0-11.500-3.900"/><path d="M12 20v.200"/>
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/></symbol>
+    <symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="M7 7.500l10 9-5 4.500V3l5 4.500-10 9"/></symbol>
+    <symbol id="i-pi" viewBox="0 0 24 24">
+      <rect x="3" y="13" width="18" height="7.500" rx="2"/><path d="M7 16.750h.200M10.500 16.750h.200"/><path d="M16 13V9.500"/>
+      <path d="M12.800 7a4.500 4.500 0 0 1 6.400 0"/><path d="M10.500 4.500a8 8 0 0 1 11 0"/>
+    </symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.500a6 6 0 0 0-12 0c0 6.500-2.500 8.500-2.500 8.500h17s-2.500-2-2.500-8.500"/><path d="M10.300 20.500a2 2 0 0 0 3.400 0"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.500" r="8"/><path d="M12 9.500v4l2.500 2"/><path d="M9.500 2.500h5"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.500 3.500h11v17l-5.500-4-5.500 4z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-rise" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
+    <symbol id="i-fall" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3.500H3.500V8M20.500 8V3.500H16M3.500 16v4.500H8M16 20.500h4.500V16"/></symbol>
+    <symbol id="i-compress" viewBox="0 0 24 24"><path d="M3.500 8H8V3.500M16 3.500V8h4.500M8 20.500V16H3.500M20.500 16H16v4.500"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.500h12l-2.500 4 2.500 4H5"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <h1 class="brand">
+        <a href="#/cook" class="brand-link">
+          <svg class="brand-flame" aria-hidden="true"><use href="#i-flame"/></svg>
+          <span class="brand-name">BBQ Thermometer</span>
+        </a>
+      </h1>
+      <nav class="nav-top" aria-label="Main">
+        <a class="nav-link" href="#/cook" data-nav="cook"><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span>Cook</span></a>
+        <a class="nav-link" href="#/history" data-nav="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>History</span></a>
+        <a class="nav-link" href="#/settings" data-nav="settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></a>
+      </nav>
+      <div class="top-tools">
+      <button id="fs-btn" class="conn-item fs-btn" type="button" aria-label="Full screen" title="Full screen" hidden>
+        <svg class="icon" aria-hidden="true"><use id="fs-icon" href="#i-expand"/></svg>
+        <span id="fs-text" class="conn-text">Full screen</span>
+      </button>
+      <a id="upd-chip" class="conn-item upd-chip" href="#/settings/update" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+        <span id="upd-text" class="upd-text">Update</span>
+      </a>
+      <a id="conn" class="conn" href="#/settings/connection" aria-label="Connection">
+        <span id="conn-bt" class="conn-item" data-level="0" data-state="wait">
+          <svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg>
+          <svg class="bars" viewBox="0 0 19 14" aria-hidden="true">
+            <rect class="b1" x="0" y="9" width="4" height="5" rx="1"/><rect class="b2" x="5" y="6" width="4" height="8" rx="1"/>
+            <rect class="b3" x="10" y="3" width="4" height="11" rx="1"/><rect class="b4" x="15" y="0" width="4" height="14" rx="1"/>
+          </svg>
+          <span id="conn-bt-text" class="conn-text"></span>
+        </span>
+        <span id="conn-pi" class="conn-item" data-state="wait">
+          <svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg>
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="conn-pi-text" class="conn-text">Connecting</span>
+        </span>
+      </a>
+      </div>
+    </div>
+  </header>
+
+  <button id="sticky" class="sticky-status" type="button" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-alert-circle"/></svg>
+    <span id="sticky-text"></span>
+  </button>
+
+  <main id="main" class="page" tabindex="-1">
+    <section id="bar" class="banner" data-tone="idle" aria-label="Status">
+      <svg class="banner-icon" aria-hidden="true"><use id="bar-icon" href="#i-pause-circle"/></svg>
+      <div class="banner-text">
+        <h2 id="verdict-text" class="banner-title" data-host-text="Connecting to {host}…">Connecting to the Pi…</h2>
+        <p id="bar-meta" class="banner-sub"></p>
+      </div>
+    </section>
+
+    <section id="alerts" class="alerts" aria-label="Needs your attention"></section>
+
+    <!-- ============ Cook ============ -->
+    <div id="view-cook" class="view">
+      <h2 class="visually-hidden">Cook</h2>
+      <nav id="devtabs" class="devtabs" aria-label="Thermometers" hidden></nav>
+
+      <div id="cook-grid" class="cook-grid" hidden>
+        <section id="hero" class="card hero" aria-labelledby="hero-name">
+          <div class="hero-head">
+            <span id="hero-socket" class="ring ring-solid" aria-hidden="true">1</span>
+            <h3 id="hero-name" class="hero-name">Probe 1</h3>
+            <span id="hero-chip" class="pill" hidden></span>
+            <button id="hero-setup" type="button" class="btn btn-quiet btn-sm probe-setup">Set up</button>
+          </div>
+          <div class="hero-body">
+            <div class="hero-reading">
+              <p class="hero-value"><span id="hero-num" class="num">--</span><span id="hero-unit" class="unit">°C</span></p>
+              <p id="hero-rate" class="hero-rate" hidden>
+                <svg class="icon" aria-hidden="true"><use id="hero-rate-icon" href="#i-rise"/></svg>
+                <span id="hero-rate-text"></span>
+              </p>
+            </div>
+            <p id="hero-note" class="hero-note" hidden></p>
+            <div id="hero-tiles" class="tiles"></div>
+          </div>
+          <div id="hero-progress" class="progress" hidden>
+            <div id="hero-track" class="progress-track" role="progressbar" aria-label="Progress to target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="hero-fill" class="progress-fill"></span>
+            </div>
+            <span id="hero-pct" class="progress-pct">0%</span>
+          </div>
+          <div id="hero-range" class="rgauge" hidden>
+            <div class="rgauge-track" aria-hidden="true">
+              <span id="hero-band" class="rgauge-band"></span>
+              <span id="hero-needle" class="rgauge-needle"></span>
+            </div>
+            <p id="hero-range-text" class="rgauge-text"></p>
+          </div>
+          <p id="hero-foot" class="hero-foot"></p>
+        </section>
+
+        <section class="card probes-card" aria-labelledby="probes-title">
+          <h3 id="probes-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Probes</span></h3>
+          <ul id="probes" class="probes"></ul>
+        </section>
+
+        <section id="chart-card" class="card chart-card" aria-labelledby="chart-title">
+          <div class="card-head">
+            <h3 id="chart-title" class="card-title">This cook</h3>
+            <div class="card-tools">
+              <div id="chart-seg" class="seg" role="group" aria-label="Time span">
+                <button type="button" class="seg-btn" data-span="3600" aria-pressed="false">1 h</button>
+                <button type="button" class="seg-btn" data-span="10800" aria-pressed="false">3 h</button>
+                <button type="button" class="seg-btn" data-span="0" aria-pressed="true">All</button>
+              </div>
+              <a id="chart-csv" class="btn btn-quiet btn-sm" hidden><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>CSV</span></a>
+              <button id="chart-expand" type="button" class="btn btn-quiet btn-sm btn-icon" aria-expanded="false" aria-label="Open the chart with its time span, key and CSV">
+                <svg class="icon" aria-hidden="true"><use id="chart-expand-icon" href="#i-expand"/></svg>
+              </button>
+            </div>
+          </div>
+          <p id="chart-sub" class="sub chart-sub"></p>
+          <div class="chart-key">
+            <ul id="legend" class="legend" aria-label="Probes on the chart"></ul>
+            <p id="readout" class="readout"></p>
+          </div>
+          <div id="chart" class="chart"></div>
+        </section>
+
+        <div class="cook-side">
+          <section id="cook-block" class="card cook-card" aria-labelledby="cook-title">
+            <h3 class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span id="cook-title">Cook</span></h3>
+            <a id="past-link" class="past-link" href="#/history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>Past cooks</span></a>
+            <p id="cook-text" class="cook-text"></p>
+            <p id="cook-hint" class="sub cook-hint"></p>
+            <div class="cook-actions">
+              <button id="btn-resume" class="btn btn-primary btn-block" type="button" hidden>Resume last cook</button>
+              <button id="btn-start" class="btn btn-primary btn-block" type="button" hidden>Start cook</button>
+              <button id="btn-end" class="btn btn-danger-outline btn-block" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg><span>End cook…</span></button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ History ============ -->
+    <div id="view-history" class="view" hidden>
+      <div id="hist-layout" class="hist-layout">
+        <section id="hist-pane" class="hist-pane" aria-labelledby="hist-h">
+          <div class="view-head">
+            <h2 id="hist-h" class="view-title" tabindex="-1">History</h2>
+            <p id="hist-count" class="sub"></p>
+          </div>
+          <div id="hist-filter" class="seg seg-scroll" role="group" aria-label="Show cooks from" hidden></div>
+          <ul id="hist-list" class="hist-list"></ul>
+        </section>
+
+        <section id="cook-detail" class="cook-detail" aria-labelledby="cd-title" hidden>
+          <a id="cd-back" class="back-link" href="#/history"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>All cooks</span></a>
+          <p id="cd-missing" class="card empty-card" hidden></p>
+          <div id="cd-body" class="cd-body">
+            <div class="card cd-head">
+              <div class="cd-head-row">
+                <h2 id="cd-title" class="view-title" tabindex="-1"></h2>
+                <span id="cd-live" class="pill pill-ok" hidden>Cooking now</span>
+              </div>
+              <p id="cd-meta" class="sub"></p>
+              <ul id="cd-targets" class="cd-targets"></ul>
+            </div>
+
+            <section class="card cd-chart" aria-labelledby="cd-chart-title">
+              <div class="card-head">
+                <h3 id="cd-chart-title" class="card-title">Chart</h3>
+                <div class="card-tools">
+                  <div id="cd-seg" class="seg" role="group" aria-label="Time span">
+                    <button type="button" class="seg-btn" data-span="3600" aria-pressed="false">1 h</button>
+                    <button type="button" class="seg-btn" data-span="10800" aria-pressed="false">3 h</button>
+                    <button type="button" class="seg-btn" data-span="0" aria-pressed="true">All</button>
+                  </div>
+                  <a id="cd-csv" class="btn btn-quiet btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>CSV</span></a>
+                </div>
+              </div>
+              <div class="chart-key">
+                <ul id="cd-legend" class="legend" aria-label="Probes on the chart"></ul>
+                <p id="cd-readout" class="readout"></p>
+              </div>
+              <div id="cd-chart" class="chart"></div>
+            </section>
+
+            <section class="card cd-stats" aria-labelledby="cd-stats-title">
+              <h3 id="cd-stats-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Probes</span></h3>
+              <div class="table-wrap">
+                <table class="stats">
+                  <thead><tr><th scope="col">Probe</th><th scope="col" class="n">Lowest</th><th scope="col" class="n">Highest</th><th scope="col">Target</th></tr></thead>
+                  <tbody id="cd-stats"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card cd-events" aria-labelledby="cd-events-title">
+              <h3 id="cd-events-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-flag"/></svg><span>What happened</span></h3>
+              <ol id="cd-events" class="timeline"></ol>
+            </section>
+
+            <form id="cd-form" class="card cd-notes" novalidate aria-labelledby="cd-form-title">
+              <h3 id="cd-form-title" class="card-title">Name and notes</h3>
+              <div class="field">
+                <label for="cd-name">Name</label>
+                <input id="cd-name" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-describedby="cd-name-help">
+                <p id="cd-name-help" class="help">For example Sunday brisket. Leave empty to show the date.</p>
+              </div>
+              <div class="field">
+                <label for="cd-notes">Notes</label>
+                <textarea id="cd-notes" rows="4" maxlength="2000" aria-describedby="cd-notes-help"></textarea>
+                <p id="cd-notes-help" class="help">Rub, wood, weather, what to change next time.</p>
+              </div>
+              <p id="cd-error" class="form-error" role="alert"></p>
+              <div class="form-actions">
+                <span id="cd-count" class="sub"></span>
+                <button id="cd-save" type="submit" class="btn btn-primary" disabled>Save</button>
+              </div>
+            </form>
+
+            <section class="card cd-delete" aria-labelledby="cd-del-title">
+              <h3 id="cd-del-title" class="card-title">Delete this cook</h3>
+              <p id="cd-delete-help" class="sub"></p>
+              <button id="cd-delete" type="button" class="btn btn-danger-outline" aria-describedby="cd-delete-help">Delete cook…</button>
+            </section>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ============ Settings ============ -->
+    <div id="view-settings" class="view" hidden>
+      <div class="view-head">
+        <h2 id="set-h" class="view-title" tabindex="-1">Settings</h2>
+      </div>
+      <nav id="set-tabs" class="set-tabs" aria-label="Settings sections">
+        <a class="set-tab" href="#/settings/thermometers" data-group="thermometers"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></a>
+        <a class="set-tab" href="#/settings/alerts" data-group="alerts"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Alerts</span></a>
+        <a class="set-tab" href="#/settings/cooking" data-group="cooking"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span data-host-text="Presets" data-host-text-unless="units">Presets &amp; units</span></a>
+        <a class="set-tab" href="#/settings/about" data-group="about"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span data-host-text="About" data-host-text-unless="update">Pi &amp; updates</span></a>
+      </nav>
+      <div id="setg-thermometers" class="set-group" data-group="thermometers">
+          <section id="set-thermometers" class="card" aria-labelledby="th-title">
+            <h3 id="th-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Thermometers</span></h3>
+            <p class="sub" data-host-text="Only the thermometers set up in {host} are used. Others nearby are ignored.">The Pi only listens to the thermometers added here. Others nearby are ignored.</p>
+            <ul id="th-list" class="th-list"></ul>
+            <p id="th-host-help" class="help" hidden></p>
+            <h4 class="sub-title" data-feature="add_device">Nearby, not added</h4>
+            <ul id="th-nearby" class="th-list th-nearby" data-feature="add_device"></ul>
+            <p class="help" data-feature="add_device">The strongest signal is usually the one next to the Pi. To be sure, switch yours off and on and see which one disappears.</p>
+          </section>
+
+          <section id="set-probes" class="card" aria-labelledby="sp-title">
+            <h3 id="sp-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Probes</span></h3>
+            <p class="sub">Name each probe and choose what it alerts on: a target for meat, a range for the grill, and a drop alert.</p>
+            <div id="set-probe-list" class="set-probes"></div>
+          </section>
+      </div>
+      <div id="setg-alerts" class="set-group" data-group="alerts">
+          <section id="set-notify" class="card" aria-labelledby="sn-title">
+            <h3 id="sn-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span>Phone alerts</span></h3>
+            <dl id="notify-list" class="diag-list"></dl>
+            <p id="notify-help" class="help" hidden></p>
+            <button id="btn-test" class="btn" type="button" data-feature="ntfy">Send test notification</button>
+            <p id="test-result" class="inline-result" role="status" data-feature="ntfy"></p>
+          </section>
+
+          <section id="set-timings" class="card" aria-labelledby="st-title">
+            <h3 id="st-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-timer"/></svg><span>Alerts and timings</span></h3>
+            <p id="st-note" class="sub">Changes are saved as you make them and apply to every thermometer straight away.</p>
+            <div id="set-fields" class="set-fields"></div>
+          </section>
+      </div>
+      <div id="setg-cooking" class="set-group" data-group="cooking">
+          <section id="set-presets" class="card" aria-labelledby="spr-title">
+            <div class="card-head">
+              <h3 id="spr-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span>Presets</span></h3>
+              <button id="sp-new" type="button" class="btn btn-quiet btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>New preset</span></button>
+            </div>
+            <p class="sub">Ready-made settings you can put on any probe with one tap. Changing a preset doesn’t change probes already using it.</p>
+            <ul id="sp-list" class="preset-list"></ul>
+          </section>
+
+          <section id="set-units" class="card" data-feature="units" aria-labelledby="su-title">
+            <h3 id="su-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Units</span></h3>
+            <p class="sub">How temperatures are shown on this page and in phone alerts, on every device.</p>
+            <div id="units-seg" class="seg" role="group" aria-label="Temperature unit">
+              <button type="button" class="seg-btn" data-unit="C" aria-pressed="true">°C Celsius</button>
+              <button type="button" class="seg-btn" data-unit="F" aria-pressed="false">°F Fahrenheit</button>
+            </div>
+            <p id="units-result" class="inline-result" role="status"></p>
+          </section>
+      </div>
+      <div id="setg-about" class="set-group" data-group="about">
+          <section id="set-about" class="card" aria-labelledby="sab-title">
+            <h3 id="sab-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>About</span></h3>
+            <dl id="about-list" class="diag-list"></dl>
+            <ul class="link-list">
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway#readme" target="_blank" rel="noopener">Project page on GitHub</a><span class="sub">github.com/toinou-apps/bbq-thermometer-gateway</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/USER-GUIDE.md" target="_blank" rel="noopener">User guide</a><span class="sub">How to run a cook, alerts, history and settings</span></li>
+              <li data-pi-only><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/INSTALL.md" target="_blank" rel="noopener">Install guide</a><span class="sub">Setting up a Pi, updating, troubleshooting</span></li>
+              <li data-feature="ntfy"><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/blob/main/docs/NOTIFICATIONS.md" target="_blank" rel="noopener">Phone alerts guide</a><span class="sub">Getting alerts with the ntfy app</span></li>
+              <li><a href="https://github.com/toinou-apps/bbq-thermometer-gateway/issues" target="_blank" rel="noopener">Report a problem</a><span class="sub">Ask a question or suggest an idea</span></li>
+            </ul>
+            <p class="credit sub">Made by Antoine Debroye · MIT licence · Not affiliated with Inkbird</p>
+          </section>
+
+          <section id="set-update" class="card" data-feature="update" aria-labelledby="su2-title">
+            <h3 id="su2-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Software update</span></h3>
+            <dl id="update-list" class="diag-list"></dl>
+            <p id="update-notes" class="help update-notes" hidden></p>
+            <div class="btn-row">
+              <button id="btn-update" class="btn btn-primary" type="button" hidden>Update now</button>
+              <button id="btn-update-cancel" class="btn btn-quiet" type="button" hidden>Don’t update after the cook</button>
+              <button id="btn-update-check" class="btn btn-quiet" type="button">Check now</button>
+            </div>
+            <p id="update-result" class="inline-result" role="status"></p>
+          </section>
+
+          <section id="diag" class="card" aria-labelledby="diag-title">
+            <span id="set-connection" class="anchor"></span>
+            <h3 id="diag-title" class="card-title"><svg class="icon" aria-hidden="true"><use href="#i-pi"/></svg><span>Connection</span></h3>
+            <dl id="diag-list" class="diag-list"></dl>
+          </section>
+      </div>
+    </div>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <a class="tab" href="#/cook" data-nav="cook"><span class="tab-pill"><svg class="icon" aria-hidden="true"><use href="#i-grill"/></svg></span><span>Cook</span></a>
+    <a class="tab" href="#/history" data-nav="history"><span class="tab-pill"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span><span>History</span></a>
+    <a class="tab" href="#/settings" data-nav="settings"><span class="tab-pill"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></span><span>Settings</span></a>
+  </nav>
+
+  <!-- ============ Sheets ============ -->
+  <dialog id="probe-dialog" class="sheet" aria-labelledby="pd-title">
+    <form id="probe-form" class="sheet-body" novalidate>
+      <div class="sheet-head">
+        <h2 id="pd-title">Probe</h2>
+        <p id="pd-now" class="sub"></p>
+      </div>
+
+      <section class="preset-pick" aria-labelledby="pd-presets-title">
+        <div class="subhead">
+          <h3 id="pd-presets-title">Use a preset</h3>
+          <button id="pd-manage" type="button" class="btn btn-quiet btn-sm">Manage presets</button>
+        </div>
+        <ul id="pd-presets" class="preset-grid"></ul>
+        <label class="check">
+          <input id="pd-rename" type="checkbox" checked>
+          <span>Also rename the probe to the preset’s name</span>
+        </label>
+      </section>
+
+      <h3 class="divider">Or set it yourself</h3>
+
+      <div class="field">
+        <label for="pd-name">Name</label>
+        <input id="pd-name" name="name" type="text" maxlength="24" autocomplete="off"
+               autocapitalize="words" enterkeyhint="done" aria-describedby="pd-name-help">
+        <p id="pd-name-help" class="help">For example Grill, Brisket or Chicken.</p>
+      </div>
+
+      <fieldset class="modes">
+        <legend>Alert</legend>
+        <label class="mode">
+          <input type="radio" name="mode" value="off">
+          <span class="mode-name">No alert</span>
+          <span class="mode-help">Just show the temperature.</span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="target">
+          <span class="mode-name">Target</span>
+          <span class="mode-help">For meat. Alert when it gets there.</span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="range">
+          <span class="mode-name">Range</span>
+          <span class="mode-help">For the grill. Alert if it drifts out.</span>
+        </label>
+      </fieldset>
+
+      <div id="pd-target" class="mode-fields" hidden>
+        <div class="field">
+          <label for="pd-target-input">Alert when it reaches</label>
+          <div class="temp-input">
+            <input id="pd-target-input" type="text" inputmode="decimal" autocomplete="off"
+                   enterkeyhint="done" aria-describedby="pd-target-help">
+            <span class="temp-unit" aria-hidden="true">°C</span>
+          </div>
+        </div>
+        <p id="pd-target-help" class="help"></p>
+      </div>
+
+      <div id="pd-range" class="mode-fields" hidden>
+        <div class="pair">
+          <div class="field">
+            <label for="pd-low">Lowest</label>
+            <div class="temp-input">
+              <input id="pd-low" type="text" inputmode="decimal" autocomplete="off"
+                     enterkeyhint="next" aria-describedby="pd-range-help">
+              <span class="temp-unit" aria-hidden="true">°C</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pd-high">Highest</label>
+            <div class="temp-input">
+              <input id="pd-high" type="text" inputmode="decimal" autocomplete="off"
+                     enterkeyhint="done" aria-describedby="pd-range-help">
+              <span class="temp-unit" aria-hidden="true">°C</span>
+            </div>
+          </div>
+        </div>
+        <p id="pd-range-help" class="help"></p>
+      </div>
+
+      <fieldset id="pd-drop" class="modes drop-modes" hidden>
+        <legend>Drop alert</legend>
+        <p id="pd-drop-help" class="help">Alerts you when this probe falls quickly: the fire dying, the lid left open or the probe pulled out.</p>
+        <div class="choice-row">
+          <label class="choice"><input type="radio" name="drop" value="default"><span class="choice-text"><span>Default</span><span id="pd-drop-default" class="choice-sub"></span></span></label>
+          <label class="choice"><input type="radio" name="drop" value="custom"><span>Custom</span></label>
+          <label class="choice"><input type="radio" name="drop" value="off"><span>Off</span></label>
+        </div>
+        <div id="pd-drop-custom" class="pair" hidden>
+          <div class="field">
+            <label for="pd-drop-c">A fall of</label>
+            <div class="temp-input">
+              <input id="pd-drop-c" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+              <span class="temp-unit" aria-hidden="true">°C</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pd-drop-min">Within</label>
+            <div class="temp-input">
+              <input id="pd-drop-min" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+              <span class="temp-unit" aria-hidden="true">min</span>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+
+      <p id="pd-error" class="form-error" role="alert"></p>
+
+      <button id="pd-save-preset" type="button" class="btn btn-quiet btn-sm save-as" hidden>Save these values as a new preset</button>
+
+      <div class="sheet-actions">
+        <button id="pd-cancel" type="button" class="btn">Cancel</button>
+        <button id="pd-save" type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="presets-dialog" class="sheet" aria-labelledby="pm-title">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="pm-title">Presets</h2>
+        <p class="sub">Ready-made settings you can put on any probe with one tap. Changing a preset doesn’t change probes already using it.</p>
+      </div>
+      <button id="pm-new" type="button" class="btn btn-primary">New preset</button>
+      <ul id="pm-list" class="preset-list"></ul>
+      <div class="sheet-actions sheet-actions-single">
+        <button id="pm-done" type="button" class="btn">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="preset-dialog" class="sheet" aria-labelledby="pe-title">
+    <form id="preset-form" class="sheet-body" novalidate>
+      <div class="sheet-head">
+        <h2 id="pe-title">New preset</h2>
+      </div>
+      <div class="field">
+        <label for="pe-name">Name</label>
+        <input id="pe-name" type="text" maxlength="24" autocomplete="off" autocapitalize="words"
+               enterkeyhint="next" aria-describedby="pe-name-help">
+        <p id="pe-name-help" class="help">For example Chicken, Pulled pork or Low and slow.</p>
+      </div>
+      <fieldset class="modes">
+        <legend>Type</legend>
+        <label class="mode">
+          <input type="radio" name="pe-mode" value="target">
+          <span class="mode-name">Target</span>
+          <span class="mode-help">Alert when the probe reaches a temperature.</span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="pe-mode" value="range">
+          <span class="mode-name">Range</span>
+          <span class="mode-help">Alert if the probe drifts out of a range.</span>
+        </label>
+      </fieldset>
+      <div id="pe-target" class="field" hidden>
+        <label for="pe-target-input">Alert when it reaches</label>
+        <div class="temp-input">
+          <input id="pe-target-input" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+          <span class="temp-unit" aria-hidden="true">°C</span>
+        </div>
+      </div>
+      <div id="pe-range" hidden>
+        <div class="pair">
+          <div class="field">
+            <label for="pe-low">Lowest</label>
+            <div class="temp-input">
+              <input id="pe-low" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+              <span class="temp-unit" aria-hidden="true">°C</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pe-high">Highest</label>
+            <div class="temp-input">
+              <input id="pe-high" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+              <span class="temp-unit" aria-hidden="true">°C</span>
+            </div>
+          </div>
+        </div>
+        <p class="help">Leave one box empty to watch only one side.</p>
+      </div>
+      <p id="pe-error" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button id="pe-cancel" type="button" class="btn">Cancel</button>
+        <button id="pe-save" type="submit" class="btn btn-primary">Save preset</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="end-dialog" class="sheet" aria-labelledby="end-title" aria-describedby="end-text">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="end-title">End this cook?</h2>
+      </div>
+      <p id="end-text" class="end-text"></p>
+      <div class="sheet-actions">
+        <button id="end-cancel" type="button" class="btn">Keep cooking</button>
+        <button id="end-confirm" type="button" class="btn btn-danger">End cook</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="sheet" aria-labelledby="cf-title" aria-describedby="cf-text">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="cf-title"></h2>
+      </div>
+      <p id="cf-text" class="end-text"></p>
+      <p id="cf-error" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button id="cf-cancel" type="button" class="btn">Cancel</button>
+        <button id="cf-confirm" type="button" class="btn btn-danger">Delete</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="add-dialog" class="sheet" aria-labelledby="ad-title">
+    <form id="add-form" class="sheet-body" novalidate>
+      <div class="sheet-head">
+        <h2 id="ad-title">Add this thermometer</h2>
+        <p id="ad-sub" class="sub"></p>
+      </div>
+      <div class="field">
+        <label for="ad-name">Name</label>
+        <input id="ad-name" type="text" maxlength="24" autocomplete="off" autocapitalize="words"
+               enterkeyhint="done" aria-describedby="ad-name-help">
+        <p id="ad-name-help" class="help">What it sits in, for example Smoker or Kettle. It shows in alerts and in History.</p>
+      </div>
+      <p id="ad-error" class="form-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button id="ad-cancel" type="button" class="btn">Cancel</button>
+        <button id="ad-save" type="submit" class="btn btn-primary">Add thermometer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="fs-dialog" class="sheet" aria-labelledby="fs-title" aria-describedby="fs-body">
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <h2 id="fs-title">Full screen on iPhone</h2>
+      </div>
+      <p id="fs-body" class="end-text">On iPhone: Share → Add to Home Screen opens it without the browser bars. Start it from the new BBQ icon on your Home Screen and the page fills the screen.</p>
+      <div class="sheet-actions sheet-actions-single">
+        <button id="fs-ok" type="button" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="announce" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js?v=6"></script>
+  <script src="/static/chart.js?v=6"></script>
+  <script src="/static/ui.js?v=6"></script>
+  <script src="/static/pages.js?v=6"></script>
+</body>
+</html>
